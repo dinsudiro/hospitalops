@@ -1,5 +1,5 @@
 import {compareSortValues} from './hospitalops-table-sort.js?v=20261121-sortcards1';
-import {patientRevenue} from './hospitalops-patient-metrics.js?v=20261127-revenuefallback1';
+import {patientRevenue} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
 import {payerKey} from './hospitalops-directory.js';
 
 export const demoMarketingAccounts=[
@@ -101,7 +101,7 @@ export function createPartnerPatients(ui){
    '<label>Sampai <input id="partner-patients-to" type="date" aria-label="Kunjungan sampai" value="'+esc(to)+'"></label></div>';
   return heading('Mitra B2B','Penjamin dari Data Pasien dikelompokkan otomatis menurut kategori di Ref Direktori.',
    button('Data Pasien','data-nav="patients"')+plainButton('Edit massal','bulk-open')+button('Tambah mitra','data-b2b="partner-new"','plus',true))+
-   panel('Daftar mitra dan realisasi','Jumlah pasien memakai No RM. Jika No RM kosong atau 0, digunakan No Registrasi. Pendapatan mengutamakan Total Asuransi; jika kosong memakai Total Billing. Nilai 0 dianggap terisi. Kedua kolom tidak dijumlahkan.',
+   panel('Daftar mitra dan realisasi','Jumlah pasien memakai No RM. Jika No RM kosong atau 0, digunakan No Registrasi. Pendapatan mengutamakan Total Asuransi; jika kosong atau 0 memakai Total Billing. Nilai 0 dianggap kosong. Kedua kolom tidak dijumlahkan.',
     filters+'<div id="partner-patients-results">'+results()+'</div>');
  }
  function pager(part,page,pages){
