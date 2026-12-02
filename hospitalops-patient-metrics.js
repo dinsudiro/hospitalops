@@ -1,5 +1,5 @@
-// Choose one revenue value per visit. Zero is present, never a reason to fall back.
-const empty=value=>value===null||value===undefined||typeof value==='string'&&value.trim()==='';
+// Choose one nonzero revenue value per visit. Missing or zero insurance falls back to Billing.
+const empty=value=>value===null||value===undefined||typeof value==='string'&&value.trim()===''||Number(value)===0;
 export function patientRevenueDetail(row){
  const insurancePresent=!empty(row[25]),value=insurancePresent?row[25]:row[12];
  if(empty(value))return {amount:null,source:null};
