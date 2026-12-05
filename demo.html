@@ -190,6 +190,7 @@ dialog::backdrop { background: #12382d75; }
 }
 </style>
 <link rel="stylesheet" href="./hospitalops-operations.css?v=20261125-journey1">
+<link rel="stylesheet" href="./hospitalops-analytics.css?v=20261205-bi1">
 </head>
 <body>
 <div class="shell">
@@ -206,7 +207,7 @@ import {restoreDemoPatients,saveDemoPatients} from './hospitalops-demo-patient-s
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261202-revenuezero1';
 import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261202-revenuezero1';
 import {createDirectory} from './hospitalops-directory.js?v=20261126-labfix1';
-import {createVisuals} from './hospitalops-visuals.js?v=20261202-revenuezero1';
+import {createVisuals} from './hospitalops-visuals.js?v=20261205-bi1';
 import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261202-revenuezero1';
 import {createPatients} from './hospitalops-patients.js?v=20261202-revenuezero1';
 import { createOperations } from './hospitalops-operations.js?v=20261122-pks-table1';
@@ -521,7 +522,7 @@ function reportView(analysis){
  const filters='<div class="filters"><select id="campaignFilter" aria-label="Filter campaign">'+options([['','Semua campaign'],...campaignEntries],campaignFilter)+'</select><select id="period" aria-label="Periode aktivitas">'+options(['Harian','Mingguan','Bulanan'],period)+'</select></div>';
  const body=analysis?'<div class="insights">'+rows.map(r=>'<div class="insight"><strong>'+esc(r.name)+'</strong><p class="sub">'+(showAds?'Konversi lead ke booking '+percent(r.bookings,r.leads)+' dari '+num(r.leads)+' lead iklan. Belanja '+percent(r.spend,r.budget)+' dari anggaran November. ':'')+num(r.linked.filter(x=>!['Selesai','Won','Lost'].includes(x.status)).length)+' catatan aktif dalam periode terpilih.</p></div>').join('')+'</div>':table(['Campaign','Catatan terkait','Selesai / Menang',...(showAds?['Belanja (Nov)','Lead Ads (Nov)','Booking Ads (Nov)']:[])],rows.map(r=>'<tr><td><button class="rowbtn" data-campaign="'+r.id+'">'+esc(r.name)+'</button></td><td>'+num(r.linked.length)+'</td><td>'+num(r.linked.filter(x=>['Selesai','Won'].includes(x.status)).length)+'</td>'+(showAds?'<td>'+money(r.spend)+'</td><td>'+num(r.leads)+'</td><td>'+num(r.bookings)+'</td>':'')+'</tr>').join(''));
  const details=campaignFilter?panel('Catatan Terhubung','Klik catatan untuk melihat detail dari modul asal.',table(['Aktivitas','Modul','Status'],rows.flatMap(r=>r.linked).map(r=>'<tr><td><button class="rowbtn" data-edit="'+esc(r.id)+'" data-module="'+esc(r.module)+'">'+esc(r.name)+'</button></td><td>'+esc(mod(r.module)[1])+'</td><td>'+pill(r.status)+'</td></tr>').join('')||'<tr><td colspan="3">Belum ada catatan di periode ini.</td></tr>')):'';
- return heading(analysis?'Analisis Kinerja':'Pelaporan','Evaluasi campaign dengan data aktivitas, pipeline, dan iklan yang terhubung.',allowed(mod('leads'))?button('Dashboard Leads',nav('leads'),'people'):'')+'<div class="list">'+panel('Rekap Campaign',fmt(from)+' – '+fmt(to),filters+body)+details+'</div>';
+ return (analysis?'<div class="actions">'+button('Analisis Data Pasien',nav('visuals'))+'</div>':'')+heading(analysis?'Analisis Kinerja':'Pelaporan','Evaluasi campaign dengan data aktivitas, pipeline, dan iklan yang terhubung.',allowed(mod('leads'))?button('Dashboard Leads',nav('leads'),'people'):'')+'<div class="list">'+panel('Rekap Campaign',fmt(from)+' – '+fmt(to),filters+body)+details+'</div>';
 }
 function settings(){
  return heading('Pengaturan Modul','Aktifkan modul atau tambah modul sesuai kebutuhan organisasi.',button('Tambah modul','data-action="module"','plus',true))+panel('Modul Organisasi','Atur visibilitas menu untuk '+org().name+'.',[...allModules(),...data().custom].filter(m=>m[0]!=='overview'&&m[0]!=='settings').map(m=>'<div class="settings-row"><div><strong>'+esc(m[1])+'</strong><div class="sub">'+esc(m[3])+'</div></div><label><input type="checkbox" data-toggle-module="'+esc(m[0])+'" '+(!data().disabled.includes(m[0])?'checked':'')+'> Aktif</label></div>').join(''));
@@ -534,7 +535,7 @@ function patientFieldsDisplay(v){return v===null||v===undefined?'—':Array.isAr
 const patientData=createPatients({records,data,heading,panel,button,table,esc,show,form,fmt,money,options,unique,enrich:directory.patients,previewEnrich:labTariffs.enrich,customFields:()=>patientFields.fields(),readCustom:(r,f)=>f?patientFields.valueFor(r,f):null,formatCustom:patientFieldsDisplay,writeCustomBatch:items=>patientFields.putBatch(items),putReferences:directory.put,references:directory.entries,detail:row=>patientFields.detail(row),actor:()=>previewRole,
   demo:true,persistentDemo:true,wide:()=>modal.classList.add('lead-dialog')});
 const patientFields=createPatientFields({records,data,heading,panel,button,table,label,input,select,options,esc,show,form,fmt,unique,rows:()=>directory.patients(patientData.all()),labAutomatic:row=>labTariffs.enrich([row])[0][14],labExplain:labTariffs.explain,goto,close:()=>modal.close(),actor:()=>previewRole,wide:()=>modal.classList.add('lead-dialog')});
-const visuals=createVisuals({rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,money,unique,
+const visuals=createVisuals({render,patientDetail:row=>row&&patientFields.detail(row),rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,money,unique,
  wide:()=>modal.classList.add('lead-dialog')});
 const partnerPatients=createPartnerPatients({rows:()=>directory.patients(patientData.all()),profiles:()=>records('partners'),data,
  heading,panel,button,table,esc,fmt,money,options,show,label,input,select,form,

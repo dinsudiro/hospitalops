@@ -1,173 +1,163 @@
-import {patientRevenue} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
-const groups=[['month','Bulan masuk'],['day','Tanggal masuk'],['category','Kategori unit'],['unit','Unit / poli'],['payer','Penjamin'],['insurance','Grup jaminan'],['payerType','Tipe Penjamin'],['labExam','Jenis Pemeriksaan Lab'],['doctor','Dokter'],['company','Perusahaan'],['careClass','Kelas perawatan'],['billStatus','Status billing']];
-const metrics=[['visits','Jumlah kunjungan'],['patients','Pasien unik (No RM)'],['revenue','Pendapatan (Asuransi, cadangan Billing)'],['sourceBilling','Total Billing (data sumber)'],['claims','Tarif e-Klaim / InaCBGs'],['average','Rata-rata pendapatan / kunjungan terisi']];
-const types=[['bar','Diagram batang'],['line','Diagram garis'],['pie','Diagram lingkaran'],['table','Tabel ringkasan']];
-const columns={category:7,unit:8,payer:9,insurance:10,payerType:13,labExam:14,doctor:15,company:18,careClass:17,billStatus:27};
-const colors=['#087b63','#449ed0','#e4a83b','#8672bf','#da7b75','#48b5a1','#717e97'];
-const currency=new Set(['revenue','sourceBilling','claims','average']);
-const metricOf=metric=>['billing','insuranceAmount'].includes(metric)?'revenue':metric;
+import {dimensions,metrics,operators,metricOf,isDeparture,dateBasis,textValue,valueOf,groupValue,normalizeConfig,analyze,measure,previousPeriod,aggregatePatients} from './hospitalops-analytics.js?v=20261205-bi1';
+import {patientRevenueDetail} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
+export {aggregatePatients};
+const types=[['bar','Diagram batang'],['line','Diagram garis'],['pie','Diagram lingkaran'],['table','Tabel ringkasan'],['pivot','Pivot table'],['kpi','Kartu angka']];
+const currencies=new Set(['revenue','average','sourceBilling','claims']);
 const labelOf=(list,key)=>list.find(([id])=>id===key)?.[1]||key;
-
-export function aggregatePatients(rows,config){
- config={...config,metric:metricOf(config.metric)};
- const grouped=new Map();
- let visits=0,missingRM=0;
- for(const r of rows){
-  if(config.from&&r[5]<config.from||config.to&&r[5]>config.to||config.category&&r[7]!==config.category||
-   config.insurance&&r[10]!==config.insurance||config.payerType&&r[13]!==config.payerType||config.labExam&&r[14]!==config.labExam)continue;
-  if(config.customField){const v=r[29]?.[config.customField],text=Array.isArray(v)?v.join('; '):typeof v==='boolean'?v?'Ya':'Tidak':String(v??'');if(text!==String(config.customValue??''))continue}
-  visits++;
-  const customValue=r[29]?.[config.group.slice(7)],customKey=Array.isArray(customValue)?customValue.join('; '):typeof customValue==='boolean'?customValue?'Ya':'Tidak':String(customValue??'Belum diisi');
-  const key=config.group.startsWith('custom:')?customKey:config.group==='month'?r[5].slice(0,7):config.group==='day'?r[5]:r[columns[config.group]]||'Belum diisi';
-  if(!grouped.has(key))grouped.set(key,{key,visits:0,sourceBilling:0,claims:0,patients:new Set(),billingCount:0,revenue:0,revenueCount:0,customSum:0,customCount:0});
-  const group=grouped.get(key);group.visits++;if(config.metric.startsWith('custom:')){const value=r[29]?.[config.metric.slice(7)];if(typeof value==='number'&&Number.isFinite(value)){group.customSum+=value;group.customCount++}}group.sourceBilling+=Number(r[12])||0;group.claims+=Number(r[11])||0;
-  if(r[12]!==null&&r[12]!==undefined)group.billingCount++;
-  const revenue=patientRevenue(r);if(revenue!==null){group.revenue+=revenue;group.revenueCount++}
-  const rm=String(r[1]||'').trim();
-  if(rm&&rm!=='0'&&rm!=='-')group.patients.add(rm);else missingRM++;
- }
- const result=[...grouped.values()].filter(g=>!config.metric.startsWith('custom:')||g.customCount>0).filter(g=>config.metric!=='sourceBilling'||g.billingCount>0).filter(g=>!['revenue','average'].includes(config.metric)||g.revenueCount>0).map(g=>({key:g.key,value:config.metric==='average'?g.revenue/g.revenueCount:
-  config.metric==='patients'?g.patients.size:config.metric.startsWith('custom:')?g.customSum:g[config.metric]}));
- result.sort(config.sort==='category'?(a,b)=>a.key.localeCompare(b.key):
-  config.sort==='ascending'?(a,b)=>a.value-b.value||a.key.localeCompare(b.key):(a,b)=>b.value-a.value||a.key.localeCompare(b.key));
- return {rows:result.slice(0,Number(config.limit)||12),groups:result.length,visits,missingRM};
-}
-
+const number=v=>Number(v).toLocaleString('id-ID',{maximumFractionDigits:2});
+const dateLabel=(key,field)=>{
+ if(key==='Belum diisi')return key;
+ const month=['month','dischargeMonth'].includes(field),day=['day','dischargeDay'].includes(field);if(!month&&!day)return key;
+ const d=new Date(key+(month?'-01':'')+'T00:00:00Z');return isNaN(d)?key:new Intl.DateTimeFormat('id-ID',month?{month:'short',year:'numeric',timeZone:'UTC'}:{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(d);
+};
 export function createVisuals(ui){
- const {rows,records,data,heading,panel,button,table,label,input,select,options,esc,show,form,money,unique}=ui;
+ const {rows,records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique}=ui;
  const customFields=()=>ui.customFields?.()||[];
- const groupChoices=()=>[...groups.filter(([id])=>id!=='labExam'),...customFields().map(f=>['custom:'+f.id,'Field: '+f.label])];
+ const groupChoices=()=>[...dimensions,...customFields().map(f=>['custom:'+f.id,'Field: '+f.label])];
  const metricChoices=()=>[...metrics,...customFields().filter(f=>f.type==='number').map(f=>['custom:'+f.id,'Jumlah nilai: '+f.label])];
- const number=value=>Number(value).toLocaleString('id-ID',{maximumFractionDigits:2});
- const format=(value,metric)=>currency.has(metric)?money(Math.round(value*100)/100):number(value);
- const act=(name,action,id='',primary=false)=>button(name,'data-visual="'+action+'" data-visual-id="'+esc(id)+'"',primary?'plus':'',primary);
+ const filterChoices=()=>[...groupChoices(),['name','Nama pasien'],['rm','No. RM'],['registration','No. Registrasi'],['revenue','Pendapatan'],['sourceBilling','Total Billing (sumber)']];
  const saved=()=>records('visualizations');
- const defaultConfig=()=>({name:'Kunjungan per bulan',type:'bar',group:'month',metric:'visits',sort:'category',limit:'12',order:saved().filter(r=>!r.archived).length+1,from:'',to:'',category:'',insurance:'',payerType:'',labExam:''});
- const groupLabel=(key,group)=>{
-  if(group==='month')return new Intl.DateTimeFormat('id-ID',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z'));
-  if(group==='day')return new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(key+'T00:00:00Z'));
-  return key;
- };
- function renderVisual(config,source=rows()){
-  config={...config,metric:metricOf(config.metric)};
-  const required=[config.group?.startsWith('custom:')?config.group.slice(7):config.group==='labExam'?'patient-lab-exam':'',config.metric?.startsWith('custom:')?config.metric.slice(7):'',config.customField||'',config.labExam?'patient-lab-exam':''].filter(Boolean);
-  if(required.some(id=>!customFields().some(f=>f.id===id)))return '<p role="status">Field pada visualisasi ini telah dihapus atau dinonaktifkan. Pulihkan melalui Pengaturan Field & Formulir atau pilih field lain melalui Atur.</p>';
-  const result=aggregatePatients(source,config);
-  if(!result.rows.length)return '<div class="empty">Belum ada data pada filter ini.</div>';
-  const pairs=result.rows.map(r=>({...r,label:groupLabel(r.key,config.group)}));
-  const desc=labelOf(metricChoices(),config.metric)+' menurut '+labelOf(groupChoices(),config.group==='labExam'?'custom:patient-lab-exam':config.group);
-  const note='<p class="sub">'+(currency.has(config.metric)?'Nilai kosong dilewati · ':'')+number(result.visits)+' kunjungan · '+pairs.length+' dari '+result.groups+' kelompok'+
-   (config.metric==='patients'?' · Pasien unik dihitung per kelompok'+(result.missingRM?' · '+result.missingRM+' kunjungan tanpa No RM dilewati':''):'')+'</p>';
-  if(config.type==='table')return note+table([labelOf(groupChoices(),config.group==='labExam'?'custom:patient-lab-exam':config.group),labelOf(metricChoices(),config.metric)],
-   pairs.map(p=>'<tr><td>'+esc(p.label)+'</td><td>'+esc(format(p.value,config.metric))+'</td></tr>').join(''));
-  if(config.type==='pie'){
-   if(pairs.some(p=>p.value<0))return note+'<p role="status">Terdapat nilai negatif. Gunakan diagram batang, garis, atau tabel.</p>';
-   const total=pairs.reduce((s,p)=>s+p.value,0);
-   if(!total)return note+'<div class="empty">Nilai total nol.</div>';
-   let offset=0;
-   const slices=pairs.map((p,i)=>{
-    const percent=p.value/total*100;
-    const slice='<circle cx="60" cy="60" r="42" pathLength="100" fill="none" stroke="'+colors[i%colors.length]+
-     '" stroke-width="25" stroke-dasharray="'+percent+' '+(100-percent)+'" stroke-dashoffset="'+(-offset)+'" transform="rotate(-90 60 60)"><title>'+
-     esc(p.label+' · '+format(p.value,config.metric)+' · '+number(percent)+'%')+'</title></circle>';
-    offset+=percent;return slice;
-   }).join('');
-   return note+'<div class="viz-pie"><svg viewBox="0 0 120 120" role="img" aria-label="'+esc(desc)+'">'+slices+'</svg><ul>'+
-    pairs.map((p,i)=>'<li><i style="background:'+colors[i%colors.length]+'"></i>'+esc(p.label)+' <strong>'+
-     esc(format(p.value,config.metric))+'</strong> · '+number(p.value/total*100)+'%</li>').join('')+'</ul></div>';
+ const dashboards=()=>[{id:'main',name:'Dashboard utama',...(records('visualDashboards').find(d=>d.id==='main')||{})},...records('visualDashboards').filter(d=>d.id!=='main')];
+ let active='main',draft=null,drill=null,drillPage=0;let refs=new Map(),refIndex=0;
+ const current=()=>dashboards().find(d=>d.id===active)||dashboards()[0];
+ const format=(v,m)=>v===null||v===undefined?'—':currencies.has(metricOf(m))?money(Math.round(v*100)/100):number(v);
+ const act=(name,action,id='',primary=false)=>button(name,'data-visual="'+action+'" data-visual-id="'+esc(id)+'"',primary?'plus':'',primary);
+ function begin(reset=false){if(reset){refs=new Map();refIndex=0}}
+ function detailButton(content,c,d,parts=null,column=null){const id=String(++refIndex);refs.set(id,{config:c,dashboard:d,parts,column,fromEditor:!!draft});return '<button type="button" class="bi-value" data-visual="drill" data-visual-id="'+id+'" title="Lihat kunjungan pembentuk nilai">'+esc(content)+'</button>'}
+ const newConfig=()=>({name:'Analisis pasien',type:'table',group:'month',group2:'',group3:'',pivot:'insurance',metric:'visits',metric2:'revenue',metric3:'',sort:'category',limit:12,columnLimit:12,order:saved().filter(r=>!r.archived&&(r.dashboardId||'main')===current().id).length+1,width:'full',dateBasis:'auto',dashboardId:current().id,conditions:[],logic:'and',from:'',to:''});
+ function checkFields(c){
+  const ids=[c.group,c.group2,c.group3,c.type==='pivot'?c.pivot:'',c.metric,c.metric2,c.metric3,...(c.conditions||[]).map(f=>f.field)].filter(Boolean).filter(k=>k.startsWith('custom:')).map(k=>k.slice(7));
+  if(c.customField)ids.push(c.customField);if(c.labExam||c.group==='labExam')ids.push('patient-lab-exam');
+  return ids.every(id=>customFields().some(f=>f.id===id));
+ }
+ function renderVisual(raw,source=rows(),dashboard=current()){
+  const c=normalizeConfig(raw);
+  if(!checkFields(c))return '<p role="status">Field pada visualisasi ini telah dihapus atau dinonaktifkan. Pulihkan melalui Pengaturan Field & Formulir atau pilih field lain melalui Atur.</p>';
+  const a=analyze(source,c,dashboard),total=measure(a.total,c.metric);
+  const titles=a.dims.map(d=>labelOf(groupChoices(),d));
+  const note='<p class="bi-note">'+number(a.visits)+' kunjungan · '+number(a.total.patients.size)+' pasien unik'+(a.missingRM?' · '+number(a.missingRM)+' kunjungan tanpa No RM valid':'')+(a.missingDate?' · '+number(a.missingDate)+' kunjungan tanpa Tanggal '+(dateBasis(c)==='discharge'?'Keluar':'Masuk')+' (Belum diisi)':'')+'</p>';
+  const revenueNote='<p class="bi-note">Pendapatan: Total Asuransi; jika kosong atau 0 memakai Total Billing. Keduanya kosong/0 dilewati. Pasien unik dan rata-rata pada total dihitung ulang dari seluruh data terfilter.</p>';
+  if(!a.visits)return '<div class="empty">Belum ada data pada filter ini.</div>';
+  const overall='<div class="bi-total"><span>'+esc(labelOf(metricChoices(),c.metric))+'</span><strong>'+detailButton(format(total,c.metric),c,dashboard)+'</strong>'+comparison(c,dashboard,source,total)+'</div>';
+  if(c.type==='kpi')return note+overall+revenueNote;
+  const truncated=(a.groups>a.rows.length||c.type==='pivot'&&a.columnCount>a.columns.length)?'<p class="bi-note">Menampilkan '+a.rows.length+' dari '+a.groups+' kelompok'+(c.type==='pivot'?' dan '+a.columns.length+' dari '+a.columnCount+' kolom':'')+'. Total mencakup seluruh data terfilter, termasuk kelompok/kolom yang tidak ditampilkan.</p>':'';
+  if(!a.rows.length)return note+overall+'<p class="empty">Nilai untuk metrik ini belum tersedia.</p>'+revenueNote;
+  if(c.type==='table'){
+   const share=['visits','revenue','sourceBilling','claims'].includes(c.metric)&&total>0&&a.rows.every(g=>measure(g.bucket,c.metric)>=0);
+   return note+overall+table([...titles,...a.metrics.map(m=>labelOf(metricChoices(),m)),...(share?['% dari total']:[])],a.rows.map(g=>'<tr>'+g.parts.map((p,i)=>'<td>'+esc(dateLabel(p,a.dims[i]))+'</td>').join('')+a.metrics.map(m=>'<td data-sort-value="'+(measure(g.bucket,m)??'')+'">'+detailButton(format(measure(g.bucket,m),m),c,dashboard,g.parts)+'</td>').join('')+(share?'<td>'+number(measure(g.bucket,c.metric)/total*100)+'%</td>':'')+'</tr>').join('')).replace('</table>','<tfoot><tr><th colspan="'+a.dims.length+'" scope="row">Total seluruh data</th>'+a.metrics.map(m=>'<td>'+detailButton(format(measure(a.total,m),m),c,dashboard)+'</td>').join('')+(share?'<td>100%</td>':'')+'</tr></tfoot></table>')+truncated+revenueNote;
   }
-  const min=Math.min(0,...pairs.map(p=>p.value)),max=Math.max(0,...pairs.map(p=>p.value));
-  const range=max-min||1;
-  if(config.type==='bar'){
-   const left=155,right=450,x=v=>left+(v-min)/range*(right-left),height=pairs.length*38+15;
-   const body=pairs.map((p,i)=>{
-    const y=12+i*38,start=Math.min(x(0),x(p.value)),width=Math.abs(x(p.value)-x(0));
-    return '<text x="0" y="'+(y+15)+'">'+esc(p.label.length>22?p.label.slice(0,21)+'…':p.label)+'<title>'+esc(p.label)+'</title></text>'+
-     '<rect x="'+start+'" y="'+y+'" width="'+width+'" height="22" rx="3" fill="'+colors[0]+'"><title>'+esc(p.label+' · '+format(p.value,config.metric))+'</title></rect>'+
-     '<text x="458" y="'+(y+15)+'">'+esc(format(p.value,config.metric))+'</text>';
-   }).join('');
-   return note+'<svg class="viz-chart" viewBox="0 0 610 '+height+'" role="img" aria-label="'+esc(desc)+'"><line x1="'+x(0)+'" x2="'+x(0)+'" y1="0" y2="'+height+'" stroke="#dde8e3"/>'+body+'</svg>';
+  if(c.type==='pivot'){
+   const head=[...titles,...a.columns.map(col=>dateLabel(col,c.pivot)),'Total baris'];
+   const body=a.rows.map(g=>'<tr>'+g.parts.map((p,i)=>'<td>'+esc(dateLabel(p,a.dims[i]))+'</td>').join('')+a.columns.map(col=>{const v=measure(g.cells.get(col),c.metric);return '<td data-sort-value="'+(v??'')+'">'+(g.cells.has(col)?detailButton(format(v,c.metric),c,dashboard,g.parts,col):'—')+'</td>'}).join('')+'<td><strong>'+detailButton(format(measure(g.bucket,c.metric),c.metric),c,dashboard,g.parts)+'</strong></td></tr>').join('');
+   const foot='<tfoot><tr><th scope="row" colspan="'+a.dims.length+'">Total seluruh data</th>'+a.columns.map(col=>'<td>'+detailButton(format(measure(a.columnTotals.get(col),c.metric),c.metric),c,dashboard,null,col)+'</td>').join('')+'<td>'+detailButton(format(total,c.metric),c,dashboard)+'</td></tr></tfoot>';
+   return note+overall+'<p class="bi-note">Kolom: '+esc(labelOf(groupChoices(),c.pivot))+' · Nilai: '+esc(labelOf(metricChoices(),c.metric))+'</p>'+table(head,body).replace('</table>',foot+'</table>')+truncated+revenueNote;
   }
-  const x=i=>55+i*490/Math.max(pairs.length-1,1),y=v=>220-(v-min)/range*175;
-  const line=pairs.map((p,i)=>x(i)+','+y(p.value)).join(' ');
-  const ticks=[0,.5,1].map(t=>'<line x1="55" x2="545" y1="'+y(min+t*range)+'" y2="'+y(min+t*range)+'" stroke="#e5eeea"/>'+
-   '<text x="48" y="'+(y(min+t*range)+4)+'" text-anchor="end">'+esc(number(min+t*range))+'</text>').join('');
-  return note+'<svg class="viz-chart" viewBox="0 0 610 310" role="img" aria-label="'+esc(desc)+'">'+ticks+
-   '<polyline points="'+line+'" fill="none" stroke="'+colors[0]+'" stroke-width="3"/>'+
-   pairs.map((p,i)=>'<circle cx="'+x(i)+'" cy="'+y(p.value)+'" r="4" fill="'+colors[0]+'"><title>'+esc(p.label+' · '+format(p.value,config.metric))+'</title></circle>'+
-    '<text transform="translate('+x(i)+',238) rotate(35)" font-size="10">'+esc(p.label.length>16?p.label.slice(0,15)+'…':p.label)+'</text>').join('')+'</svg>';
+  const pairs=a.rows.map(g=>({parts:g.parts,label:g.parts.map((p,i)=>dateLabel(p,a.dims[i])).join(' / '),value:measure(g.bucket,c.metric)}));
+  return note+overall+chart(pairs,c,dashboard)+truncated+revenueNote;
+ }
+ function comparison(c,d,source,value){
+  if(c.compare!=='true'&&c.compare!==true)return '';
+  const period={...c};if(d.from||d.to){if(dateBasis(c)!==dateBasis(d))return '<small>Perbandingan memerlukan tanggal acuan visualisasi dan dashboard yang sama.</small>';period.from=[c.from,d.from].filter(Boolean).sort().at(-1)||'';period.to=[c.to,d.to].filter(Boolean).sort()[0]||'';}
+  const previous=previousPeriod(period);if(!previous)return '<small>Isi tanggal dari dan sampai pada visualisasi untuk membandingkan periode.</small>';
+  const old=measure(analyze(source,previous,{...d,from:'',to:''}).total,c.metric),delta=value!==null&&old!==null?value-old:null;
+  return '<small>Periode sebelumnya ('+esc(previous.from)+' – '+esc(previous.to)+'): '+esc(format(old,c.metric))+' · Selisih '+esc(format(delta,c.metric))+(old&&delta!==null?' ('+number(delta/Math.abs(old)*100)+'%)':' · Persentase tidak tersedia')+'</small><small>Periode sebelumnya berdurasi sama dengan rentang aktif. Filter non-tanggal dashboard tetap berlaku.</small>';
+ }
+ function chart(pairs,c,d){
+  const link=p=>detailButton(p.label+' · '+format(p.value,c.metric),c,d,p.parts);
+  if(c.type==='pie'){
+   if(pairs.some(p=>p.value<0))return '<p role="status">Ada nilai negatif. Gunakan batang, garis, atau tabel.</p>';
+   const sum=pairs.reduce((s,p)=>s+p.value,0);if(!sum)return '<div class="empty">Nilai total nol.</div>';
+   const colors=['#087b63','#449ed0','#dba32d','#8672bf','#cf756e','#48b5a1','#717e97'];let offset=0;
+   const circles=pairs.map((p,i)=>{const percent=p.value/sum*100,s='<circle cx="60" cy="60" r="42" pathLength="100" fill="none" stroke="'+colors[i%colors.length]+'" stroke-width="25" stroke-dasharray="'+percent+' '+(100-percent)+'" stroke-dashoffset="'+(-offset)+'" transform="rotate(-90 60 60)"><title>'+esc(p.label+' · '+number(percent)+'%')+'</title></circle>';offset+=percent;return s}).join('');
+   return '<div class="viz-pie"><svg viewBox="0 0 120 120" role="img" aria-label="Distribusi '+esc(labelOf(metricChoices(),c.metric))+'">'+circles+'</svg><ul>'+pairs.map((p,i)=>'<li><i style="background:'+colors[i%colors.length]+'"></i>'+link(p)+' · '+number(p.value/sum*100)+'%</li>').join('')+'</ul></div><p class="bi-note">Persentase diagram dihitung dari kelompok yang ditampilkan; pasien unik dapat muncul di lebih dari satu kelompok.</p>';
+  }
+  const min=Math.min(0,...pairs.map(p=>p.value)),max=Math.max(0,...pairs.map(p=>p.value)),range=max-min||1;
+  if(c.type==='bar')return '<div class="bi-bars">'+pairs.map(p=>'<div>'+link(p)+'<div class="bi-bar-track"><i style="left:'+((Math.min(0,p.value)-min)/range*100)+'%;width:'+(Math.abs(p.value)/range*100)+'%"></i></div></div>').join('')+'</div>';
+  const x=i=>45+i*510/Math.max(1,pairs.length-1),y=v=>195-(v-min)/range*160;
+  return '<svg class="viz-chart" viewBox="0 0 610 250" role="img" aria-label="Tren '+esc(labelOf(metricChoices(),c.metric))+'"><line x1="45" x2="555" y1="'+y(0)+'" y2="'+y(0)+'" stroke="#b8cfc6"/><polyline points="'+pairs.map((p,i)=>x(i)+','+y(p.value)).join(' ')+'" fill="none" stroke="#087b63" stroke-width="3"/>'+pairs.map((p,i)=>'<circle cx="'+x(i)+'" cy="'+y(p.value)+'" r="5" fill="#087b63"><title>'+esc(p.label+' · '+format(p.value,c.metric))+'</title></circle><text x="'+x(i)+'" y="225" text-anchor="middle">'+esc(p.label.slice(0,16))+'</text>').join('')+'</svg><details class="bi-chart-data"><summary>Lihat angka & rincian kunjungan</summary>'+pairs.map(p=>'<p>'+link(p)+'</p>').join('')+'</details>';
  }
  function view(){
-  const source=rows();
-  const list=saved().filter(r=>!r.archived).sort((a,b)=>Number(a.order)-Number(b.order)||a.id.localeCompare(b.id));
-  const empty='<div class="empty">Tambahkan visualisasi, lalu pilih bentuk, kelompok data, nilai, dan filter.</div>';
-  const cards=list.map(c=>panel(c.name,labelOf(metricChoices(),metricOf(c.metric))+' · '+labelOf(groupChoices(),c.group==='labExam'?'custom:patient-lab-exam':c.group),
-   renderVisual(c,source),act('Atur','edit',c.id))).join('');
-  const archived=saved().filter(r=>r.archived);
-  return heading('Visualisasi Data','Susun dashboard dari tabel Data Pasien. Pendapatan mengutamakan Total Asuransi; jika kosong atau 0 memakai Total Billing. Jika keduanya kosong atau 0, pendapatan belum tersedia. Setiap visualisasi memiliki pengaturan dan filter sendiri.',act('Tambah visualisasi','new','',true))+
-   (!source.length?'<div class="panel card"><p>Unggah Excel di Data Pasien untuk menampilkan hasil visualisasi.</p>'+button('Buka Data Pasien','data-nav="patients"')+'</div>':'')+
-   (list.length?'<div class="grid viz-grid">'+cards+'</div>':empty)+
-   (archived.length?'<details class="panel card"><summary>Visualisasi diarsipkan ('+archived.length+')</summary><div class="actions">'+archived.map(c=>act('Pulihkan '+c.name,'restore',c.id)).join('')+'</div></details>':'');
+  draft=null;begin(true);const d=current();active=d.id;const source=rows(),list=saved().filter(r=>!r.archived&&(r.dashboardId||'main')===d.id).sort((a,b)=>Number(a.order)-Number(b.order)||a.id.localeCompare(b.id));
+  const dashboardPicker=label('Dashboard',select('visualDashboard',dashboards().map(x=>[x.id,x.name]),d.id,'data-visual-dashboard="true"'));
+  const filters=[d.from||d.to?'Tanggal '+(dateBasis(d)==='discharge'?'keluar':'masuk')+': '+(d.from||'awal')+' – '+(d.to||'akhir'):'Seluruh tanggal',d.category||'Semua sumber'];
+  const toolbar='<div class="bi-toolbar">'+dashboardPicker+'<div class="actions">'+act('Filter dashboard','dashboard-filter',d.id)+act('Dashboard baru','dashboard-new')+'</div></div><p class="bi-note">'+esc(filters.join(' · '))+' · Filter dashboard dan filter visualisasi berlaku bersama (DAN).</p>';
+  const cards=list.map(c=>'<div class="bi-widget '+(c.width==='half'?'bi-half':'bi-full')+'">'+panel(c.name,labelOf(metricChoices(),metricOf(c.metric))+' · '+labelOf(groupChoices(),c.group),renderVisual(c,source,d),'<div class="actions">'+act('Atur','edit',c.id)+act('Salin','copy',c.id)+'</div>')+'</div>').join('');
+  const archived=saved().filter(c=>c.archived&&(c.dashboardId||'main')===d.id);
+  return heading('Visualisasi Data','Susun analisis pasien, pivot, grafik, dan kartu angka. Klik nilai untuk melihat kunjungan pembentuknya.',act('Tambah visualisasi','new','',true))+panel(d.name,'Data pasien organisasi aktif',toolbar)+(!source.length?'<div class="empty">Unggah Excel di Data Pasien untuk mulai menganalisis.</div>':'')+(list.length?'<div class="bi-dashboard">'+cards+'</div>':panel('Mulai analisis','Pilih bentuk dan data yang ingin dibandingkan.','<p>Contoh: baris dokter, kolom bulan keluar, nilai pendapatan. Tambahkan filter sumber RAWAT INAP dan penjamin selain BPJS KESEHATAN.</p>'+act('Buat pivot pertama','template','',true)))+(archived.length?'<details class="panel card"><summary>Visualisasi diarsipkan ('+archived.length+')</summary><div class="actions">'+archived.map(c=>act('Pulihkan '+c.name,'restore',c.id)).join('')+'</div></details>':'');
  }
- function editor(config){
-  const source=rows();
-  const c={...(config||defaultConfig()),metric:metricOf(config?.metric||defaultConfig().metric)},categories=[...new Set(source.map(r=>r[7]))].filter(Boolean).sort(),insurances=[...new Set(source.map(r=>r[10]))].filter(Boolean).sort();
-  const controls='<div class="ops-grid">'+label('Judul visualisasi',input('name',c.name,'text','required maxlength="100"'))+
-   label('Bentuk visualisasi',select('type',types,c.type))+
-   label('Kelompok data',select('group',groupChoices(),c.group==='labExam'?'custom:patient-lab-exam':c.group))+
-   label('Nilai yang dihitung',select('metric',metricChoices(),c.metric))+
-   label('Urutkan',select('sort',[['category','Kategori / waktu A–Z'],['descending','Nilai terbesar'],['ascending','Nilai terkecil']],c.sort))+
-   label('Jumlah kelompok',input('limit',c.limit,'number','required min="1" max="30" step="1"'))+
-   label('Tanggal masuk dari',input('from',c.from,'date','min="1900-01-01" max="2100-12-31"'))+
-   label('Tanggal masuk sampai',input('to',c.to,'date','min="1900-01-01" max="2100-12-31"'))+
-   label('Kategori unit',select('category',[['','Semua kategori'],...new Set([...categories,...(c.category?[c.category]:[])])],c.category))+
-   label('Grup jaminan',select('insurance',[['','Semua grup jaminan'],...new Set([...insurances,...(c.insurance?[c.insurance]:[])])],c.insurance))+
-   label('Tipe Penjamin',select('payerType',[['','Semua tipe penjamin'],...new Set([...source.map(r=>r[13]||'Belum terpetakan'),...(c.payerType?[c.payerType]:[])])],c.payerType||''))+
-   (c.labExam?label('Filter lab tersimpan (lama)',select('labExam',[['','Semua pemeriksaan lab'],...new Set([...source.map(r=>r[14]||'—'),...(c.labExam?[c.labExam]:[])])],c.labExam||'')):'')+
-   label('Filter custom field',select('customField',[['','Tanpa filter custom'],...customFields().map(f=>[f.id,f.label])],c.customField||''))+
-   label('Nilai custom sama dengan',input('customValue',c.customValue||'','text','maxlength="2000" placeholder="Contoh: Surgical; Ya; 2026-11-25"'))+
-   label('Posisi di dashboard',input('order',c.order||1,'number','required min="1" max="999" step="1"'))+'</div>'+
-   '<h3>Pratinjau</h3><div id="visual-preview">'+renderVisual(c,source)+'</div>';
-  show(config?'Atur visualisasi':'Tambah visualisasi',form('visual-save',controls,'Simpan visualisasi','data-id="'+esc(config?.id||'')+'"')+
-   (config?'<div class="actions">'+act('Arsipkan visualisasi','archive',config.id)+'</div>':''));
-  ui.wide();
+ function conditionControls(c){
+  return '<fieldset class="bi-conditions"><legend>Filter gabungan</legend>'+label('Hubungan antar aturan',select('logic',[['and','DAN — semua aturan cocok'],['or','ATAU — salah satu aturan cocok']],c.logic))+'<p class="bi-note">Filter periode, kategori, dan dashboard selalu berlaku bersama filter ini.</p>'+(c.conditions||[]).map((f,i)=>'<div class="bi-condition">'+label('Field aturan '+(i+1),select('conditionField'+i,filterChoices(),f.field))+label('Operator aturan '+(i+1),select('conditionOp'+i,operators,f.op))+label('Nilai aturan '+(i+1),input('conditionValue'+i,f.value||'','text','maxlength="2000" list="bi-filter-values"'))+act('Hapus aturan '+(i+1),'remove-condition',String(i))+'</div>').join('')+(c.conditions.length<8?act('Tambah aturan','add-condition'):'<p>Maksimal 8 aturan.</p>')+'<datalist id="bi-filter-values">'+[...new Set(rows().flatMap(r=>[r[7],r[8],r[9],r[13],r[15]]).filter(Boolean))].slice(0,500).map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist></fieldset>';
  }
- function validate(v){
-  if(v.customField&&!customFields().some(f=>f.id===v.customField))throw Error('Custom field tidak tersedia.');
-  for(const [key,list] of [['type',types],['group',groupChoices()],['metric',metricChoices()]]){
-   if(!list.some(([id])=>id===v[key]))throw Error('Periksa pilihan visualisasi.');
-  }
-  if(!['category','descending','ascending'].includes(v.sort)||!Number.isInteger(Number(v.limit))||v.limit<1||v.limit>30||
-   !Number.isInteger(Number(v.order))||v.order<1||v.order>999)throw Error('Periksa urutan dan jumlah kelompok.');
-  if(v.from&&v.to&&v.from>v.to)throw Error('Tanggal sampai harus sama dengan atau setelah tanggal dari.');
+ function editor(raw){
+  begin();const c=normalizeConfig(raw||newConfig());draft=c;
+  const no=[['','Tidak digunakan'],...groupChoices()];
+  const sources=[...new Set(rows().map(r=>r[7]).filter(Boolean))].sort();
+  const controls='<div class="bi-editor"><div class="bi-editor-controls"><h3>Susunan visualisasi</h3><div class="ops-grid">'+label('Judul visualisasi',input('name',c.name,'text','required maxlength="100"'))+label('Dashboard tujuan',select('dashboardId',dashboards().map(d=>[d.id,d.name]),c.dashboardId||'main'))+label('Bentuk visualisasi',select('type',types,c.type))+label('Lebar di desktop',select('width',[['full','Penuh'],['half','Setengah']],c.width||'full'))+label('Kelompok data',select('group',groupChoices(),c.group==='labExam'?'custom:patient-lab-exam':c.group))+label('Kelompok tingkat 2',select('group2',no,c.group2))+label('Kelompok tingkat 3',select('group3',no,c.group3))+label('Kolom pivot',select('pivot',groupChoices(),c.pivot))+label('Nilai yang dihitung',select('metric',metricChoices(),c.metric))+label('Metrik tambahan 1 (tabel)',select('metric2',[['','Tidak digunakan'],...metricChoices()],c.metric2||''))+label('Metrik tambahan 2 (tabel)',select('metric3',[['','Tidak digunakan'],...metricChoices()],c.metric3||''))+label('Urutkan',select('sort',[['category','Kategori / waktu A–Z'],['descending','Nilai terbesar'],['ascending','Nilai terkecil']],c.sort||'category'))+label('Jumlah kelompok',input('limit',c.limit,'number','required min="1" max="100" step="1"'))+label('Jumlah kolom pivot',input('columnLimit',c.columnLimit,'number','required min="1" max="36" step="1"'))+label('Posisi di dashboard',input('order',c.order||1,'number','required min="1" max="999" step="1"'))+'</div><h3>Periode & pembatas data</h3><div class="ops-grid">'+label('Tanggal acuan',select('dateBasis',[['auto','Otomatis dari kelompok utama'],['admission','Tanggal masuk'],['discharge','Tanggal keluar']],c.dateBasis||'auto'))+label('Kategori sumber',select('category',[['','Semua sumber'],...new Set([...sources,...(c.category?[c.category]:[])])],c.category||''))+label('Tanggal '+(dateBasis(c)==='discharge'?'keluar':'masuk')+' dari',input('from',c.from||'','date'))+label('Tanggal '+(dateBasis(c)==='discharge'?'keluar':'masuk')+' sampai',input('to',c.to||'','date'))+label('Bandingkan periode sebelumnya',select('compare',[['false','Tidak'],['true','Ya — durasi sama']],String(c.compare||false)))+'</div>'+legacyControls(c)+conditionControls(c)+'</div><section class="bi-editor-preview"><h3>Pratinjau langsung</h3><p class="bi-note">Tanggal kosong masuk Belum diisi tanpa filter periode. Kolom pivot hanya dipakai pada Pivot table; metrik tambahan hanya pada Tabel ringkasan.</p><div id="visual-preview">'+renderVisual(c,rows(),dashboards().find(d=>d.id===(c.dashboardId||'main'))||current())+'</div></section></div>';
+  show(c.id?'Atur visualisasi':'Tambah visualisasi',form('visual-save',controls,'Simpan visualisasi','data-id="'+esc(c.id||'')+'"')+(c.id?'<div class="actions">'+act('Arsipkan visualisasi','archive',c.id)+'</div>':''));ui.wide();
+ }
+ function legacyControls(c){
+  return [['insurance','Grup jaminan',10],['payerType','Tipe Penjamin',13],['labExam','Filter lab tersimpan (lama)',14]].filter(([key])=>c[key]).map(([key,name,index])=>label(name,select(key,[['','Tanpa filter'],...new Set(rows().map(r=>r[index]).filter(Boolean)),c[key]],c[key]))).join('')+(c.customField?label('Filter custom field tersimpan',select('customField',[['','Tanpa filter'],...customFields().map(f=>[f.id,f.label])],c.customField))+label('Nilai custom sama dengan',input('customValue',c.customValue||'')):'');
+ }
+ function readConfig(values){
+  const c={...values,conditions:[]};for(let i=0;i<8;i++)if(values['conditionField'+i])c.conditions.push({field:values['conditionField'+i],op:values['conditionOp'+i],value:values['conditionValue'+i]||''});
+  for(const k of Object.keys(c))if(k.startsWith('conditionField')||k.startsWith('conditionOp')||k.startsWith('conditionValue'))delete c[k];const normalized=normalizeConfig(c);for(const k of ['limit','columnLimit'])if(c[k]!==undefined)normalized[k]=c[k];return normalized;
+ }
+ function validate(c){
+  if(!c.name?.trim())throw Error('Isi judul visualisasi.');
+  if(!['category','ascending','descending'].includes(c.sort))throw Error('Periksa urutan visualisasi.');
+  if(!types.some(([id])=>id===c.type))throw Error('Pilih bentuk visualisasi.');
+  for(const key of ['group','group2','group3','pivot'])if(c[key]&&!groupChoices().some(([id])=>id===c[key]))throw Error('Periksa kelompok data.');
+  for(const key of ['metric','metric2','metric3'])if(c[key]&&!metricChoices().some(([id])=>id===metricOf(c[key])))throw Error('Periksa metrik.');
+  const dims=[c.group,c.group2,c.group3].filter(Boolean);if(new Set(dims).size!==dims.length)throw Error('Setiap tingkat pengelompokan harus berbeda.');
+  if(c.type==='pivot'&&dims.includes(c.pivot))throw Error('Kolom pivot harus berbeda dari kelompok baris.');
+  if(c.group3&&!c.group2)throw Error('Pilih kelompok tingkat 2 terlebih dahulu.');
+  if(!['auto','admission','discharge'].includes(c.dateBasis||'auto'))throw Error('Periksa tanggal acuan.');
+  for(const [k,max] of [['limit',100],['columnLimit',36],['order',999]])if(!Number.isInteger(Number(c[k]))||Number(c[k])<1||Number(c[k])>max)throw Error('Periksa batas kelompok, kolom, dan urutan.');
+  if(c.from&&c.to&&c.from>c.to)throw Error('Tanggal sampai harus sama dengan atau setelah tanggal dari.');
+  for(const f of c.conditions){if(!filterChoices().some(([id])=>id===f.field)||!operators.some(([id])=>id===f.op))throw Error('Periksa aturan filter.');if(!['empty','notEmpty'].includes(f.op)&&!String(f.value).trim())throw Error('Isi nilai aturan filter.');if(['gte','lte'].includes(f.op)&&!Number.isFinite(Number(f.value)))throw Error('Perbandingan besar/kecil memerlukan nilai angka.');}
+  if(!checkFields(c))throw Error('Custom field tidak tersedia.');
  }
  function change(target){
+  if(target.dataset?.visualDashboard){active=target.value;draft=null;ui.render?.();return true}
   if(target.form?.dataset.form!=='visual-save')return false;
-  const value=Object.fromEntries(new FormData(target.form)),preview=document.getElementById('visual-preview');
-  try{validate(value);preview.innerHTML=renderVisual(value)}catch(error){preview.textContent=error.message}
-  return true;
+  const c=readConfig(Object.fromEntries(new FormData(target.form)));c.id=target.form.dataset.id||'';draft=c;
+  for(const [key,end] of [['from',false],['to',true]]){const node=target.form.elements.namedItem(key)?.parentElement?.firstChild;if(node?.nodeType===3)node.nodeValue='Tanggal '+(dateBasis(c)==='discharge'?'keluar':'masuk')+' '+(end?'sampai':'dari');}
+  const preview=document.getElementById('visual-preview');begin();try{validate(c);preview.innerHTML=renderVisual(c,rows(),dashboards().find(d=>d.id===c.dashboardId)||current())}catch(e){preview.textContent=e.message}return true;
+ }
+ function dashboardEditor(id){
+  const d=id?dashboards().find(x=>x.id===id):{name:'Dashboard baru',dateBasis:'admission'};draft=null;
+  show(id?'Filter & nama dashboard':'Dashboard baru',form('visual-dashboard','<div class="ops-grid">'+label('Nama dashboard',input('name',d.name,'text','required maxlength="100"'))+label('Tanggal acuan dashboard',select('dateBasis',[['admission','Tanggal masuk'],['discharge','Tanggal keluar']],d.dateBasis||'admission'))+label('Dari',input('from',d.from||'','date'))+label('Sampai',input('to',d.to||'','date'))+label('Kategori sumber',select('category',[['','Semua sumber'],...new Set(rows().map(r=>r[7]).filter(Boolean))],d.category||''))+'</div><p class="bi-note">Kosongkan tanggal dan pilih Semua sumber untuk melepas filter bersama. Pengaturan disimpan per organisasi.</p>','Simpan dashboard','data-id="'+esc(id||'')+'"'));ui.wide();
+ }
+ function showDrill(){
+  if(!drill)return;const a=analyze(rows(),drill.config,drill.dashboard),all=a.source.filter(r=>(!drill.parts||a.dims.every((dim,i)=>groupValue(r,dim)===drill.parts[i]))&&(drill.column===null||groupValue(r,a.config.pivot)===drill.column));
+  const size=50,pages=Math.max(1,Math.ceil(all.length/size));drillPage=Math.max(0,Math.min(drillPage,pages-1));
+  const title=drill.parts?drill.parts.map((v,i)=>dateLabel(v,a.dims[i])).join(' / '):'Seluruh data terfilter';
+  const body='<p>'+esc(title)+(drill.column!==null?' · '+esc(dateLabel(drill.column,a.config.pivot)):'')+'</p><p class="bi-note">'+number(all.length)+' kunjungan pembentuk kelompok. Pendapatan kosong ditampilkan —. Rincian mengikuti seluruh filter; pasien dapat memiliki beberapa kunjungan.</p>'+table(['Nama pasien','No. RM','Registrasi','Tanggal masuk','Tanggal keluar','Unit / poli','Dokter','Penjamin','Pendapatan','Sumber pendapatan'],all.slice(drillPage*size,(drillPage+1)*size).map((r,i)=>{const amount=patientRevenueDetail(r);return '<tr><td>'+act(r[4]||'Tanpa nama','patient',String(i))+'</td>'+[r[1],r[2],r[5],r[6],r[8],r[15],r[9],format(amount.amount,'revenue'),amount.source||'—'].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>'}).join(''))+'<div class="bi-toolbar">'+act('Sebelumnya','drill-prev')+'<span>Halaman '+(drillPage+1)+' / '+pages+'</span>'+act('Berikutnya','drill-next')+'</div>'+(drill.fromEditor?act('Kembali ke pengaturan','back-editor'):'');
+  drill.visible=all.slice(drillPage*size,(drillPage+1)*size);show('Rincian kunjungan',body);ui.wide();
  }
  function mutate(f,v){
-  const id=f.dataset.id,old=saved().find(r=>r.id===id);
-  if(id&&!old)throw Error('Visualisasi tidak ditemukan.');
-  let next;
-  if(f.dataset.form==='visual-archive'){
-   next={...old,archived:v.archived==='true'};
-  }else{
-   validate(v);
-   if(!v.name.trim())throw Error('Isi judul visualisasi.');
-   next={id:id||unique(),...v,name:v.name.trim(),archived:false};
+  if(f.dataset.form==='visual-dashboard'){
+   if(!v.name?.trim())throw Error('Isi nama dashboard.');if(v.from&&v.to&&v.from>v.to)throw Error('Periksa rentang tanggal.');
+   const id=f.dataset.id||unique(),next={id,name:v.name.trim(),dateBasis:v.dateBasis,from:v.from||'',to:v.to||'',category:v.category||''},all=records('visualDashboards');data().records.visualDashboards=all.some(d=>d.id===id)?all.map(d=>d.id===id?next:d):[...all,next];active=id;return {page:'visuals',message:'Dashboard tersimpan.'};
   }
-  data().records.visualizations=old?saved().map(r=>r.id===old.id?next:r):[...saved(),next];
-  return {page:'visuals',message:'Pengaturan visualisasi tersimpan.'};
+  const id=f.dataset.id,old=saved().find(r=>r.id===id);if(id&&!old)throw Error('Visualisasi tidak ditemukan.');let next;
+  if(f.dataset.form==='visual-archive')next={...old,archived:v.archived==='true'};
+  else if(f.dataset.form==='visual-copy')next={...old,id:unique(),name:old.name+' (salinan)',order:Number(old.order||1)+1,archived:false};
+  else{const c=readConfig(v);validate(c);next={...c,id:id||unique(),name:c.name.trim(),archived:false};}
+  data().records.visualizations=old&&f.dataset.form!=='visual-copy'?saved().map(r=>r.id===id?next:r):[...saved(),next];active=next.dashboardId||'main';draft=null;return {page:'visuals',message:'Pengaturan visualisasi tersimpan.'};
  }
- return {view,change,mutate,click(d){
+ function click(d){
   if(d.visual==='new')return editor();
-  const c=saved().find(r=>r.id===d.visualId);
-  if(!c)return;
+  if(d.visual==='template')return editor({...newConfig(),name:'Pendapatan per dokter & bulan keluar',type:'pivot',group:'doctor',pivot:'dischargeMonth',metric:'revenue',dateBasis:'discharge'});
+  if(d.visual==='dashboard-new')return dashboardEditor();if(d.visual==='dashboard-filter')return dashboardEditor(d.visualId);
+  if(d.visual==='add-condition'||d.visual==='remove-condition'){const c={...draft,conditions:[...draft.conditions]};if(d.visual==='add-condition'&&c.conditions.length<8)c.conditions.push({field:'payer',op:'neq',value:''});else if(d.visual==='remove-condition')c.conditions.splice(Number(d.visualId),1);return editor(c)}
+  if(d.visual==='drill'){drill=refs.get(d.visualId);drillPage=0;return showDrill()}
+  if(d.visual==='drill-prev'||d.visual==='drill-next'){drillPage+=d.visual==='drill-prev'?-1:1;return showDrill()}
+  if(d.visual==='patient')return ui.patientDetail?.(drill?.visible?.[Number(d.visualId)]);
+  if(d.visual==='back-editor')return editor(draft);
+  const c=saved().find(r=>r.id===d.visualId);if(!c)return;
   if(d.visual==='edit')return editor(c);
-  show(d.visual==='restore'?'Pulihkan visualisasi':'Arsipkan visualisasi',form('visual-archive',
-   '<p>'+esc(c.name)+'</p><input type="hidden" name="archived" value="'+(d.visual==='restore'?'false':'true')+'">',
-   d.visual==='restore'?'Pulihkan':'Arsipkan','data-id="'+esc(c.id)+'"'));
- }};
+  const copy=d.visual==='copy',restore=d.visual==='restore';show(copy?'Salin visualisasi':restore?'Pulihkan visualisasi':'Arsipkan visualisasi',form(copy?'visual-copy':'visual-archive','<p>'+esc(c.name)+'</p><input type="hidden" name="archived" value="'+(!restore)+'">',copy?'Simpan salinan':restore?'Pulihkan':'Arsipkan','data-id="'+esc(c.id)+'"'));
+ }
+ return {view,change,mutate,click};
 }
