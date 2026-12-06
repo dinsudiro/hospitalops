@@ -198,7 +198,7 @@ dialog::backdrop { background: #12382d75; }
 <link rel="stylesheet" href="./hospitalops-workspace.css?v=20261206-workspace1">
 <link rel="stylesheet" href="./hospitalops-team.css?v=20261206-pic2">
 <link rel="stylesheet" href="./runtut-ui.css?v=20261206-procedure1">
-<link rel="stylesheet" href="./runtut-growth.css?v=20261206-growth1">
+<link rel="stylesheet" href="./runtut-growth.css?v=20261206-uccmou1">
 </head>
 <body>
 <div class="shell">
@@ -212,16 +212,16 @@ import {installTableSorting} from './hospitalops-table-sort.js?v=20261121-sortca
 
 import {createDispositions} from './hospitalops-dispositions.js?v=20261121-sortcards1';
 
-import {restoreDemoPatients,saveDemoPatients} from './hospitalops-demo-patient-store.js?v=20261206-growth1';
+import {restoreDemoPatients,saveDemoPatients} from './hospitalops-demo-patient-store.js?v=20261206-uccmou1';
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261206-growth1';
 import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261202-revenuezero1';
-import {createGrowth} from './runtut-growth.js?v=20261206-fee2a';
+import {createGrowth} from './runtut-growth.js?v=20261206-uccmou1';
 import {createDirectory} from './hospitalops-directory.js?v=20261206-growth1';
 import {createWorkspace} from './hospitalops-workspace.js?v=20261206-growth1';
 import {createTeam} from './hospitalops-team.js?v=20261206-growth1';
 import {createTargets} from './hospitalops-targets.js?v=20261206-careclass1';
 import {createVisuals} from './hospitalops-visuals.js?v=20261206-growth1';
-import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-growth1';
+import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-uccmou1';
 import {createPatients} from './hospitalops-patients.js?v=20261206-runtut1';
 import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
@@ -549,7 +549,7 @@ const patientData=createPatients({records,data,heading,panel,button,table,esc,sh
   demo:true,persistentDemo:true,wide:()=>modal.classList.add('lead-dialog')});
 const patientFields=createPatientFields({contributionAction:row=>team.patientAction(row)+growth.patientCard(row),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,fmt,unique,rows:()=>directory.patients(patientData.all()),labAutomatic:row=>labTariffs.enrich([row])[0][14],labExplain:labTariffs.explain,goto,close:()=>modal.close(),actor:()=>previewRole,wide:()=>modal.classList.add('lead-dialog')});
 const team=createTeam({rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,goto,toast,scope:patientScope,actor:()=>previewRole,isManager:()=>true,currentUser:()=>null,demo:true,page:()=>page,patientDetail:row=>row&&patientFields.detail(row),wide:()=>modal.classList.add('lead-dialog')});
-const growth=createGrowth({heading,records,data,esc,button,panel,table,label,input,select,form,show,money,team,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),patient:row=>patientFields.detail(row),isManager:()=>true,actor:()=>previewRole,currentPic:()=>team.currentPic(),render,toast,wide:()=>modal.classList.add('lead-dialog')});
+const growth=createGrowth({demo:true,heading,records,data,esc,button,panel,table,label,input,select,form,show,money,team,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),patient:row=>patientFields.detail(row),isManager:()=>true,actor:()=>previewRole,currentPic:()=>team.currentPic(),render,toast,wide:()=>modal.classList.add('lead-dialog')});
 const workspace=createWorkspace({ucc:scope=>growth.uccView(scope),team,records,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),scope:patientScope,org:()=>org().name,demo:true,esc,button,panel,table,money,heading,render,today:()=>fixedDate,stage:r=>b2b.stage(r),patient:r=>patientFields.detail(r),partner:id=>partnerPatients.detailByKey(id),pipeline:id=>b2b.detailById(id),agreement:id=>{operations.click({ops:'detail',opsId:id});modal.classList.add('lead-dialog')},record:(module,id)=>edit(module,id)});
 
 const targets=createTargets({rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,patientDetail:row=>row&&patientFields.detail(row),scope:patientScope,actor:()=>previewRole,wide:()=>modal.classList.add('lead-dialog')});

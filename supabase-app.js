@@ -5,13 +5,13 @@ import {installTableSorting} from './hospitalops-table-sort.js?v=20261121-sortca
 import {createDispositions} from './hospitalops-dispositions.js?v=20261121-sortcards1';
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261206-growth1';
 import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261202-revenuezero1';
-import {createGrowth} from './runtut-growth.js?v=20261206-fee2a';
+import {createGrowth} from './runtut-growth.js?v=20261206-uccmou1';
 import {createDirectory} from './hospitalops-directory.js?v=20261206-growth1';
 import {createWorkspace} from './hospitalops-workspace.js?v=20261206-growth1';
 import {createTeam} from './hospitalops-team.js?v=20261206-growth1';
 import {createTargets} from './hospitalops-targets.js?v=20261206-careclass1';
 import {createVisuals} from './hospitalops-visuals.js?v=20261206-growth1';
-import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-growth1';
+import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-uccmou1';
 import {createPatients} from './hospitalops-patients.js?v=20261206-runtut1';
 import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
@@ -281,7 +281,7 @@ const patientData=createPatients({records,data,heading,panel,button,table,esc,sh
   demo:false,wide:()=>modal.classList.add('lead-dialog')});
 const patientFields=createPatientFields({contributionAction:row=>team.patientAction(row)+growth.patientCard(row),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,fmt,unique,rows:()=>directory.patients(patientData.all()),labAutomatic:row=>labTariffs.enrich([row])[0][14],labExplain:labTariffs.explain,goto,close:()=>modal.close(),actor:()=>currentUser?.email||previewRole,wide:()=>modal.classList.add('lead-dialog')});
 const team=createTeam({rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,goto,toast,scope:()=>state.workspace?.id||'',actor:()=>currentUser?.email||previewRole,isManager:()=>['owner','manager','director'].includes(state.workspace?.role),currentUser:()=>currentUser?{id:currentUser.id,email:currentUser.email,name:currentUser.user_metadata?.full_name||currentUser.user_metadata?.name}:null,demo:false,page:()=>page,patientDetail:row=>row&&patientFields.detail(row),wide:()=>modal.classList.add('lead-dialog')});
-const growth=createGrowth({heading,records,data,esc,button,panel,table,label,input,select,form,show,money,team,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),patient:row=>patientFields.detail(row),isManager:()=>['owner','manager','director'].includes(state.workspace?.role),actor:()=>currentUser?.email||'Pengguna',currentPic:()=>team.currentPic(),render,toast,wide:()=>modal.classList.add('lead-dialog')});
+const growth=createGrowth({demo:false,heading,records,data,esc,button,panel,table,label,input,select,form,show,money,team,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),patient:row=>patientFields.detail(row),isManager:()=>['owner','manager','director'].includes(state.workspace?.role),actor:()=>currentUser?.email||'Pengguna',currentPic:()=>team.currentPic(),render,toast,wide:()=>modal.classList.add('lead-dialog')});
 const workspace=createWorkspace({ucc:scope=>growth.uccView(scope),team,records,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),scope:()=>state.workspace?.id||'',org:()=>org().name,demo:false,esc,button,panel,table,money,heading,render,today:()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),stage:r=>b2b.stage(r),patient:r=>patientFields.detail(r),partner:id=>partnerPatients.detailByKey(id),pipeline:id=>b2b.detailById(id),agreement:id=>{operations.click({ops:'detail',opsId:id});modal.classList.add('lead-dialog')},record:(module,id)=>{if(canAdmin())return edit(module,id);const r=records(module).find(r=>r.id===id);if(r)show(r.name,'<dl>'+[['PIC',r.owner||r.assignee||'Belum ditentukan'],['Tanggal',r.date||'—'],['Deadline',r.deadline||'—'],['Status',r.status||'—'],['Hasil / Catatan',r.note||'—']].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>')}});
 
 const accountAdmin=createAccountsUI({heading,panel,button,table,label,input,select,esc,show,form,api:manageStaffAccounts,scope:()=>state.workspace?.id||'',role:()=>state.workspace?.role,staff:team.staff,render});
@@ -309,7 +309,7 @@ installTableSorting({scope:()=>state.workspace?.data,context:()=>page,customSort
  if(table.closest('#partner-detail-results')){partnerPatients.sortDetail(column,descending);return true}
  return false;
 }});
-function applyAccess(){document.body.dataset.access=state.workspace&&!canAdmin()?'staff':'admin';if(!state.workspace||canAdmin())return;document.querySelectorAll('form[data-form]').forEach(f=>{if(['team-pic-request','team-pic-transition','growth-ucc-partner','growth-ucc-patient','growth-ucc-claim-new','growth-ucc-claim-confirm'].includes(f.dataset.form))return;for(const el of f.querySelectorAll('input,select,textarea,button[type="submit"],button.primary'))el.disabled=true;});}
+function applyAccess(){document.body.dataset.access=state.workspace&&!canAdmin()?'staff':'admin';if(!state.workspace||canAdmin())return;document.querySelectorAll('form[data-form]').forEach(f=>{if(['team-pic-request','team-pic-transition','growth-ucc-partner','growth-ucc-mou','growth-ucc-patient','growth-ucc-claim-new','growth-ucc-claim-confirm'].includes(f.dataset.form))return;for(const el of f.querySelectorAll('input,select,textarea,button[type="submit"],button.primary'))el.disabled=true;});}
 function show(title,body){
  modal.classList.remove('lead-dialog');
  modal.innerHTML='<div class="modalhead"><h2 id="modal-title">'+esc(title)+'</h2><button type="button" class="iconbtn" aria-label="Tutup" data-action="close">'+icon('close')+'</button></div>'+body+'<p id="cloudError" role="alert"></p>';
@@ -571,7 +571,7 @@ document.addEventListener('submit',async e=>{
  }
  const workspace=state.workspace;
  if(!workspace)return;
- if(!canAdmin()&&!['team-pic-request','team-pic-transition','growth-ucc-partner','growth-ucc-patient','growth-ucc-claim-new','growth-ucc-claim-confirm'].includes(kind)){cloudError(new Error('Perubahan data ini hanya untuk Administrator atau Manager.'));return;}
+ if(!canAdmin()&&!['team-pic-request','team-pic-transition','growth-ucc-partner','growth-ucc-mou','growth-ucc-patient','growth-ucc-claim-new','growth-ucc-claim-confirm'].includes(kind)){cloudError(new Error('Perubahan data ini hanya untuk Administrator atau Manager.'));return;}
  const before=structuredClone(data());
  if(kind==='activity'){edit(v.module);return}
  if(kind.startsWith('growth-')||kind==='disposition-save'||kind.startsWith('partner-')||kind.startsWith('lab-tariff-')||kind.startsWith('directory-')||kind.startsWith('visual-')||kind.startsWith('target-')||kind.startsWith('team-')||kind.startsWith('patient-')||kind.startsWith('b2b-')||['ops-pks','ops-pks-link','ops-referral','ops-import'].includes(kind)){
