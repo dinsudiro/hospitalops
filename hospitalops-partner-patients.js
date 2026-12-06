@@ -102,19 +102,19 @@ export function createPartnerPatients(ui){
   return heading('Mitra B2B','Penjamin dari Data Pasien dikelompokkan otomatis menurut kategori di Ref Direktori.',
    button('Data Pasien','data-nav="patients"')+plainButton('Edit massal','bulk-open')+button('Tambah mitra','data-b2b="partner-new"','plus',true))+
    panel('Daftar mitra dan realisasi','Jumlah pasien memakai No RM. Jika No RM kosong atau 0, digunakan No Registrasi. Pendapatan mengutamakan Total Asuransi; jika kosong atau 0 memakai Total Billing. Nilai 0 dianggap kosong. Kedua kolom tidak dijumlahkan.',
-    filters+'<div id="partner-patients-results">'+results()+'</div>');
+    filters+(ui.filterPanel?.()||'')+'<div id="partner-patients-results">'+results()+'</div>');
  }
  function pager(part,page,pages){
   return '<div class="actions">'+plainButton('Sebelumnya',part+'-previous',page===1?'disabled':'')+'<span>Halaman '+page+' / '+pages+'</span>'+
    plainButton('Berikutnya',part+'-next',page===pages?'disabled':'')+'</div>';
  }
- function selectedGroups(){return sortPartners(groups().filter(g=>(!type||g.type===type)&&payerKey(g.name+' '+g.type+' '+g.accountPic).includes(payerKey(query))&&
+ function selectedGroups(){return sortPartners(groups().filter(g=>(ui.matches?.(g.name)??true)&&(!type||g.type===type)&&payerKey(g.name+' '+g.type+' '+g.accountPic).includes(payerKey(query))&&
    (!source||source==='patients'&&g.visitCount>0||source==='manual'&&g.visitCount===0)),sortKey,sortDirection)}
  function results(){
   const selected=selectedGroups();
   const pages=Math.max(1,Math.ceil(selected.length/size));page=Math.min(page,pages);
   const body=selected.slice((page-1)*size,page*size).map(g=>'<tr><td>'+nameButton(g)+
-   '<div class="sub">'+(g.visitCount?'Data Pasien':'Profil manual')+'</div></td><td>'+esc(g.type)+'</td><td>'+esc(g.accountPic)+'</td><td>'+
+   (ui.badge?.(g.name)||'')+'<div class="sub">'+(g.visitCount?'Data Pasien':'Profil manual')+'</div></td><td>'+esc(g.type)+'</td><td>'+esc(g.accountPic)+'</td><td>'+
    g.patientCount.toLocaleString('id-ID')+'</td><td>'+g.visitCount.toLocaleString('id-ID')+'</td><td>'+(g.visitCount&&g.missingRevenue===g.visitCount?'—':money(g.revenue))+(g.missingRevenue?'<div class="sub">'+g.missingRevenue+' pendapatan belum terisi</div>':'')+'</td><td>'+
    (g.profiles.length?g.profiles.map(profileButton).join(' '):plainButton('Lengkapi profil','profile','data-partner-key="'+esc(g.key)+'"'))+'</td></tr>').join('');
   return (from&&to&&from>to?'<p role="alert">Tanggal sampai harus sama dengan atau setelah tanggal dari.</p>':'')+
@@ -247,7 +247,7 @@ export function createPartnerPatients(ui){
  function detail(){
   const g=find(detailKey);if(!g)return;
   const note=(from||to)?' · Periode '+(from?fmt(from):'awal data')+' – '+(to?fmt(to):'akhir data'):' · Seluruh periode';
-  show('Mitra · '+g.name,'<div class="ops-stack">'+profileSummary(g)+'<h3>Pasien dan layanan</h3><p>'+esc(g.type)+note+'</p>'+
+  show('Mitra · '+g.name,'<div class="ops-stack">'+(ui.badge?.(g.name)||'')+profileSummary(g)+'<h3>Pasien dan layanan</h3><p>'+esc(g.type)+note+'</p>'+
    '<p class="sub">'+g.patientCount+' pasien · '+g.visitCount+' kunjungan · Pendapatan '+money(g.revenue)+'</p>'+
    '<label>Cari pasien atau layanan<input id="partner-detail-query" type="search" aria-label="Cari rincian pasien" placeholder="Nama, RM, registrasi, unit, atau pemeriksaan…" value="'+esc(detailQuery)+'"></label>'+
    '<div id="partner-detail-results">'+detailResults()+'</div></div>');

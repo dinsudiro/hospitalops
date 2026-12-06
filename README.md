@@ -101,3 +101,18 @@ node --experimental-vm-modules hospitalops-accounts.test.mjs
 node --experimental-vm-modules hospitalops-team.test.mjs
 node --experimental-vm-modules hospitalops-pic-flow.test.mjs
 ```
+
+
+### Segmentasi mitra dan Ummi Care Club
+
+- Ref Direktori / Mitra B2B: filter jamak kategori, pemetaan, PIC, transaksi, PKS/MoU dan segmen. OR dalam satu filter, AND antarfilter.
+- Segmentasi Mitra: R = hari sejak Tanggal Keluar terakhir; F = jumlah bulan aktif pada periode observasi; M = Total Asuransi bukan nol, fallback Total Billing bukan nol. Parameter awal 12 bulan / recent 60 hari / lost 180 hari / rutin 3 bulan / sedang Rp5 juta / besar Rp20 juta dapat diganti secara global atau per kategori. Ini parameter awal operasional, bukan tolok ukur baku. Urutan Lost, Champion, Loyal, Potential, Need Attention; data yang belum cukup ditandai terpisah. Koreksi manual memiliki alasan dan audit; mode otomatis dapat dipulihkan. Snapshot bulan disimpan dengan tombol konfirmasi, tidak dijadwalkan ketika aplikasi ditutup.
+- Visualisasi Data: dimensi segmen terkini, segmen otomatis, mitra UCC dan status pengajuan fee. Dimensi terkini tidak mengganti label historis pada snapshot bulanan.
+- Ummi Care Club: mitra referral dan PIC, verifikasi identitas, telaah etik dokter/bidan, penandaan per kunjungan di profil pasien tab PIC, monitoring menurut Tanggal Keluar, ranking volume/pendapatan, MoM/YoY/YTD dan tren bulanan. YTD berarti Januari sampai bulan yang dipilih; bulan berjalan masih sementara. Volume UCC adalah kunjungan, bukan pasien unik.
+- Fee berasal dari PERDIR 66/PERDIR-DIR/XI/2026, 19 November 2026, halaman 2–4. Pendapatan analitik dan dasar billing fee disimpan terpisah. Pasien baru, bukti rujukan sebelum kedatangan, close bill, jaminan, dan dasar billing harus diverifikasi. Perubahan sumber perlu verifikasi ulang. Dokumen PDF internal tidak disertakan dalam repositori publik.
+- Penunjang: Umum 7%, Asuransi Kesehatan Tambahan 5%. Non-JKN memakai tingkatan billing dengan perbandingan **lebih besar**, bukan >=. Billing >Rp100 juta ditahan karena narasi cap Rp2,5 juta bertentangan dengan tabel Rp3,5 juta. Tepat Rp500 ribu juga ditahan karena batas tabel tidak mencakupnya. Cost sharing mengikuti tingkatan di PDF; ≤Rp20 ribu belum diatur. Travel vaksin haji/umrah 10%, minimal 20 rujukan layak pada pengajuan. Kasus belum jelas tidak dapat diklaim otomatis.
+- Pengajuan: pratinjau → Diajukan → Disetujui → Dibayar, atau Ditolak. Satu billing tidak boleh diklaim dua kali. Sumber, fee dan verifikasi disnapshot; perubahan status dan referensi bukti dicatat. Tidak ada integrasi transfer pembayaran. Dokumen bukti saat ini dicatat sebagai referensi, bukan unggahan lampiran.
+- Manager mengelola verifikasi, persetujuan dan status pembayaran. PIC dapat mencatat rujukan pada kunjungan dalam penugasannya, mendaftarkan mitra dan mengajukan fee miliknya. Perubahan PIC utama tetap melalui alur konfirmasi dan persetujuan yang sudah ada. Akses backend tetap memakai RPC workspace yang sudah tersedia; tidak ada perubahan RLS atau provisioning akun dalam pembaruan ini.
+- Demo menyimpan data tambahan bersama data pasien pada IndexedDB per organisasi. Akun organisasi menyimpan melalui Supabase menggunakan versi entri untuk mendeteksi konflik sesi.
+
+Validasi: `node --experimental-vm-modules runtut-growth.test.mjs`, beserta uji analytics/workspace/team/PIC/target dan UI yang ada.

@@ -1,4 +1,4 @@
-import {dimensions,metrics,operators,metricOf,isDeparture,dateBasis,textValue,valueOf,groupValue,normalizeConfig,analyze,measure,previousPeriod,aggregatePatients} from './hospitalops-analytics.js?v=20261205-bi1';
+import {dimensions,metrics,operators,metricOf,isDeparture,dateBasis,textValue,valueOf,groupValue,normalizeConfig,analyze,measure,previousPeriod,aggregatePatients} from './hospitalops-analytics.js?v=20261206-growth1';
 import {patientRevenueDetail} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
 export {aggregatePatients};
 const types=[['bar','Diagram batang'],['line','Diagram garis'],['pie','Diagram lingkaran'],['table','Tabel ringkasan'],['pivot','Pivot table'],['kpi','Kartu angka']];

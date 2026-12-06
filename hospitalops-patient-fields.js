@@ -2,7 +2,7 @@ import {procedureNames,resolveProcedures,sameProcedures,procedureValue,validateP
 import {info} from './runtut-ui.js?v=20261206-runtut1';
 import {patientRevenue,patientRevenueSource} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
 import {clean,matchKey,sourceCategories,sourceCategory,patientKey,visitKey,hashKey,applies,coerceFieldValue,patientDate} from './hospitalops-patient-model.js?v=20261206-procedure1';
-export const patientExtraModules=['patient-extra-buckets','patient-programs','patient-control-logs','patient-change-log','patient-treatment-directory','team-members','team-allocations','team-allocation-log','team-target-plans','team-settings-log','team-pic-requests'];
+export const patientExtraModules=['ucc-partners','ucc-referrals','ucc-claims','b2b-rfm-settings','b2b-rfm-overrides','b2b-rfm-snapshots','patient-extra-buckets','patient-programs','patient-control-logs','patient-change-log','patient-treatment-directory','team-members','team-allocations','team-allocation-log','team-target-plans','team-settings-log','team-pic-requests'];
 export const labFieldId='patient-lab-exam';
 const defaultLabField={id:labFieldId,label:'Jenis Pemeriksaan Lab',type:'select',scope:'visit',category:'',unitContains:'LAB',payerType:'',options:['Mikro','PA'],order:50,required:false,active:true,automatic:true,searchable:true};
 export const fieldTypes=[['text','Teks singkat'],['textarea','Catatan panjang'],['number','Angka'],['date','Tanggal'],['select','Pilihan tunggal'],['multiselect','Pilihan jamak'],['checkbox','Ya / Tidak']];

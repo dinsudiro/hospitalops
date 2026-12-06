@@ -1,4 +1,4 @@
-import {patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-pic2';
+import {patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-growth1';
 // Keep large patient reports out of localStorage's small synchronous quota.
 const databaseName='hospitalops-demo-patient-data';
 async function connect(){

@@ -72,13 +72,13 @@ export function createDirectory(ui){
   return heading('Ref Direktori','Referensi nama penjamin dan Tipe Penjamin untuk Data Pasien.',button('Tarif Lab B2B','data-nav="lab-tariffs"')+action('Upload Ref','upload')+action('Tambah referensi','new','',true))+
    (ui.labPanel?.()||'')+panel('Direktori penjamin','Perubahan tipe langsung digunakan oleh tabel dan visualisasi pasien.',
     '<div class="filters"><input id="directory-query" aria-label="Cari referensi" type="search" placeholder="Cari penjamin atau tipe…" value="'+esc(query)+'"></div>'+
-    '<div id="directory-results">'+results()+'</div>');
+    (ui.filterPanel?.()||'')+'<div id="directory-results">'+results()+'</div>');
  }
  function results(){
-  const list=entries().filter(e=>payerKey(e.name+' '+e.type).includes(payerKey(query))).sort((a,b)=>compareSortValues(sortColumn===1?a.type:a.name,sortColumn===1?b.type:b.name,sortDescending)||a.name.localeCompare(b.name));
+  const list=[...entries(),...(ui.pendingEntries?.()||[])].filter(e=>(ui.matches?.(e.name)??true)&&payerKey(e.name+' '+e.type).includes(payerKey(query))).sort((a,b)=>compareSortValues(sortColumn===1?a.type:a.name,sortColumn===1?b.type:b.name,sortDescending)||a.name.localeCompare(b.name));
   const pages=Math.max(1,Math.ceil(list.length/50));page=Math.min(page,pages);
   return '<p class="sub">'+list.length+' referensi</p>'+table(['Penjamin / Nama Mitra','Tipe Penjamin','Aksi'],list.slice((page-1)*50,page*50).map(e=>
-   '<tr><td>'+esc(e.name)+'</td><td>'+esc(e.type)+'</td><td>'+action('Ubah','edit',payerKey(e.name))+'</td></tr>').join('')||
+   '<tr><td>'+esc(e.name)+' '+(ui.badge?.(e.name)||'')+'</td><td>'+esc(e.type)+'</td><td>'+(e.unmapped?action('Petakan','new',e.name):action('Ubah','edit',payerKey(e.name)))+'</td></tr>').join('')||
    '<tr><td colspan="3">Belum ada referensi. Unggah sheet Ref atau tambah referensi.</td></tr>')+
    '<div class="actions">'+button('Sebelumnya','data-directory="previous" '+(page===1?'disabled':''))+'<span>Halaman '+page+' / '+pages+'</span>'+
    button('Berikutnya','data-directory="next" '+(page===pages?'disabled':''))+'</div>';

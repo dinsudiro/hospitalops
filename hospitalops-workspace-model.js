@@ -1,5 +1,5 @@
 // Shared read-only workspace filtering. IDs establish ownership; exact legacy names are a fallback.
-export const workspaceTabs=[['dashboard','Dashboard'],['kpi','My KPI'],['tasks','Task'],['pipeline','Pipeline'],['pks','MoU'],['events','Event'],['partners','Mitra'],['patients','Pasien']];
+export const workspaceTabs=[['dashboard','Dashboard'],['kpi','My KPI'],['tasks','Task'],['pipeline','Pipeline'],['pks','MoU'],['events','Event'],['partners','Mitra'],['patients','Pasien'],['ucc','Ummi Care Club']];
 const norm=v=>String(v??'').trim().toLocaleLowerCase('id-ID');
 export function matchPic(value,members){const v=norm(value);if(!v)return '';const ids=members.filter(p=>[p.id,p.userId].some(x=>x&&norm(x)===v));if(ids.length===1)return ids[0].id;const aliases=members.filter(p=>[p.name,p.username,p.email].some(x=>x&&norm(x)===v));return aliases.length===1?aliases[0].id:'';}
 export function recordPics(r,members,linked=null){const values=[r.picId,r.ownerId,r.assigneeId,r.accountPicId,r.primaryPicId,r.owner,r.assignee,r.pic,...(r.participantsPicIds||[]),...(r.teamPicIds||[])];if(linked)values.push(linked.accountPicId,linked.accountPicName);return [...new Set(values.map(v=>matchPic(v,members)).filter(Boolean))];}

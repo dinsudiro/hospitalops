@@ -1,6 +1,6 @@
 import {patientRevenue} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
 import {patientDate,patientKey} from './hospitalops-patient-model.js?v=20261125-flex1';
-export const dimensions=[['month','Bulan masuk'],['day','Tanggal masuk'],['dischargeMonth','Bulan keluar'],['dischargeDay','Tanggal keluar'],['category','Kategori sumber'],['unit','Unit / poli'],['payer','Penjamin'],['insurance','Grup jaminan'],['payerType','Tipe Penjamin'],['doctor','Dokter'],['company','Perusahaan'],['careClass','Kelas perawatan'],['billStatus','Status billing']];
+export const dimensions=[['rfmSegment','Segmen mitra (terkini)'],['rfmAutomatic','Segmen mitra otomatis (terkini)'],['uccPartner','Mitra referral UCC'],['uccStatus','Status pengajuan fee UCC'],['month','Bulan masuk'],['day','Tanggal masuk'],['dischargeMonth','Bulan keluar'],['dischargeDay','Tanggal keluar'],['category','Kategori sumber'],['unit','Unit / poli'],['payer','Penjamin'],['insurance','Grup jaminan'],['payerType','Tipe Penjamin'],['doctor','Dokter'],['company','Perusahaan'],['careClass','Kelas perawatan'],['billStatus','Status billing']];
 export const metrics=[['visits','Jumlah kunjungan'],['patients','Pasien unik (No RM)'],['revenue','Pendapatan'],['average','Rata-rata pendapatan / kunjungan terisi'],['sourceBilling','Total Billing (data sumber)'],['claims','Tarif e-Klaim / InaCBGs']];
 export const operators=[['eq','Sama dengan'],['neq','Tidak sama dengan'],['contains','Mengandung'],['notContains','Tidak mengandung'],['in','Salah satu (; dipisah)'],['gte','Lebih besar / sama'],['lte','Lebih kecil / sama'],['empty','Kosong'],['notEmpty','Terisi']];
 const positions={category:7,unit:8,payer:9,insurance:10,payerType:13,labExam:14,doctor:15,careClass:17,company:18,billStatus:27,name:4,rm:1,registration:2};
@@ -14,6 +14,7 @@ const numeric=v=>missing(v)||!Number.isFinite(Number(v))?null:Number(v);
 export function valueOf(row,field){
  if(field==='month'||field==='day'){const d=patientDate(row[5]);return field==='month'?d.slice(0,7):d}
  if(isDeparture(field)){const d=patientDate(row[6]);return field==='dischargeMonth'?d.slice(0,7):d}
+ if(['rfmSegment','rfmAutomatic','uccPartner','uccStatus'].includes(field))return row[30]?.[field];
  if(field==='revenue')return patientRevenue(row);
  if(field==='sourceBilling')return numeric(row[12]);
  if(field==='claims')return numeric(row[11]);

@@ -1,6 +1,6 @@
 import {patientDate,visitKey} from './hospitalops-patient-model.js?v=20261125-flex1';
 import {patientRevenue} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
-import {matchesCondition,textValue} from './hospitalops-analytics.js?v=20261205-bi1';
+import {matchesCondition,textValue} from './hospitalops-analytics.js?v=20261206-growth1';
 import {effectiveDays,monthDays} from './hospitalops-target-calendar.js?v=20261205-target1';
 export const normalize=v=>textValue(v).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 function segmentText(p){const tk=/bpjs\s*(ketenagakerjaan|tk)|bpjstk|jamsostek/.test(p),jr=/jasa\s*raharja|(^| )jr( |$)/.test(p);if(tk&&jr)return 'uncertain';if(tk)return 'bpjstk';if(jr)return 'jr';if(/bpjs\s*kesehatan|(^| )jkn( |$)|(^| )bpjs( |$)/.test(p)&&!/(non jkn|non bpjs)/.test(p))return 'jkn';return ''}
