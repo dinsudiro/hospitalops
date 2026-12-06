@@ -21,8 +21,23 @@ Menu **Workspace Team** menyediakan daftar PIC, pembagian per kunjungan maupun m
 - Cakupan layanan mengikuti Monitoring Target (Non-JKN, BPJS TK, JR), Tanggal Keluar,
   pemetaan layanan eksklusif dan aturan kelayakan kelas Ranap.
 - Pendapatan memakai Total Asuransi nonnol, lalu Total Billing nonnol sebagai cadangan.
-- PIC account terpisah dari PIC utama penanganan. Kontribusi hanya dari pembagian
-  eksplisit 100%; perubahan profil account tidak memindahkan kontribusi historis.
+- PIC account terpisah dari PIC penanganan. Default mengikuti kategori penjamin
+  dari Ref Direktori: Asuransi/Resty; Perusahaan/Syaeful; Komunitas dan BPJS TK/Candra;
+  Mitra Rumah Sakit/Syaeful. Kategori lain belum ditentukan. PIC khusus profil mitra
+  didahulukan; pembagian eksplisit per kunjungan tetap dipertahankan.
+- Profil tiap pasien menampilkan kedua PIC. PIC lain mengajukan pergantian per
+  registrasi + unit; PIC utama account wajib konfirmasi mengetahui sebelum Manager
+  menyetujui. Account tidak berubah. Alokasi dan kontribusi baru berlaku setelah ACC.
+  Tanpa PIC utama, pengajuan langsung menunggu Manager.
+- Pengajuan mencatat alasan, porsi kontribusi, status, dan riwayat. Pengaju dapat
+  membatalkan; Manager dapat menolak dengan alasan. Perubahan identitas atau PIC
+  saat pengajuan berjalan menghalangi ACC; pengajuan usang dapat dibatalkan/ditolak.
+- Daftar pengajuan ada pada My Workspace, Workspace Team, dan profil pasien.
+  Demo menyediakan pemilihan simulasi PIC; versi login memakai UID akun yang ditautkan.
+  Roster default merupakan profil sementara dan tidak membuat akun login.
+- Pengaturan approval memakai penyimpanan entries dan izin organisasi yang sudah ada;
+  validasi urutan dan UID dilakukan aplikasi. Belum menambahkan pembatas transisi
+  khusus di database atau provisioning role staf baru.
 - Pembagian disimpan berdasarkan registrasi + unit, dengan identitas pasien untuk
   mendeteksi perubahan identitas pada unggahan ulang. Pendapatan mengikuti sumber terkini.
 - Target PIC berbeda per bulan dan satuan volume. Persentase target tidak dibandingkan
@@ -37,6 +52,7 @@ Menu **Workspace Team** menyediakan daftar PIC, pembagian per kunjungan maupun m
 Verifikasi perhitungan dan kontrak integrasi:
 
 ```sh
+node --experimental-vm-modules hospitalops-pic-flow.test.mjs
 node --experimental-vm-modules hospitalops-team.test.mjs
 node --experimental-vm-modules hospitalops-targets.test.mjs
 node --experimental-vm-modules hospitalops-analytics.test.mjs

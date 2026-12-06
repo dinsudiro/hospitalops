@@ -3,10 +3,10 @@ import {createDispositions} from './hospitalops-dispositions.js?v=20261121-sortc
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261202-revenuezero1';
 import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261202-revenuezero1';
 import {createDirectory} from './hospitalops-directory.js?v=20261126-labfix1';
-import {createTeam} from './hospitalops-team.js?v=20261206-team1';
+import {createTeam} from './hospitalops-team.js?v=20261206-pic2';
 import {createTargets} from './hospitalops-targets.js?v=20261206-careclass1';
 import {createVisuals} from './hospitalops-visuals.js?v=20261205-bi1';
-import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-team1';
+import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-pic2';
 import {createPatients} from './hospitalops-patients.js?v=20261202-revenuezero1';
 import { createOperations } from './hospitalops-operations.js?v=20261122-pks-table1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';

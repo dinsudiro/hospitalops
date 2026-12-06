@@ -22,10 +22,10 @@ export function splitRevenue(amount,shares){
  return parts.map(p=>({picId:p.picId,amount:sign*p.cents/100}));
 }
 function metric(){return {handled:0,volume:0,revenue:0,missingVolume:0,missingRevenue:0,volumeExcluded:0,entries:[],services:new Map()}}
-export function teamContributions(report,{members=[],allocations=[],targets=[],unit='kunjungan',indicatorId=''}={}){
+export function teamContributions(report,{members=[],allocations=[],targets=[],unit='kunjungan',indicatorId='',resolveAllocation=null}={}){
  const people=new Map(members.map(m=>[m.id,{...metric(),id:m.id,member:m}])),eligible=metric(),unassigned=metric(),assigned=metric(),issues=[],items=[];
  for(const entry of report.entries){const rule=report.metrics.find(m=>m.id===entry.id)?.rule;if(entry.status!=='allocated'||!rule){issues.push(entry);continue}if((rule.unit||'kunjungan')!==unit||indicatorId&&entry.id!==indicatorId)continue;
-  const contribution=volumeContribution(entry.row,rule),allocation=allocationFor(allocations,entry.row),status=allocationStatus(allocation,entry.row,members),value=contribution.value,item={...entry,key:splitKey(entry.row),rule,contribution,allocation,allocationStatus:status};items.push(item);
+  const contribution=volumeContribution(entry.row,rule),allocation=resolveAllocation?resolveAllocation(entry.row):allocationFor(allocations,entry.row),status=allocationStatus(allocation,entry.row,members),value=contribution.value,item={...entry,key:splitKey(entry.row),rule,contribution,allocation,allocationStatus:status};items.push(item);
   const update=(b,volume,revenue)=>{b.handled++;if(volume===null)b.missingVolume++;else b.volume+=volume;if(revenue===null)b.missingRevenue++;else b.revenue+=revenue;if(contribution.excluded)b.volumeExcluded++;b.entries.push(item)};
   const amount=entry.revenue===null?null:Math.round(entry.revenue*100)/100;update(eligible,value,amount);
   if(status!=='valid'){update(unassigned,value,amount);continue}update(assigned,value,amount);
@@ -38,9 +38,9 @@ export function teamContributions(report,{members=[],allocations=[],targets=[],u
  return {people:list,eligible,assigned,unassigned,issues,items,unit,indicatorId};
 }
 export function sortTeam(people,sort='revenue'){const key={revenue:'revenue',volume:'volume',volumeTarget:'volumeAttainment',revenueTarget:'revenueAttainment'}[sort]||'revenue';return [...people].sort((a,b)=>{const x=a[key],y=b[key];return x===null||y===null?x===y?a.member.name.localeCompare(b.member.name):x===null?1:-1:y-x||a.member.name.localeCompare(b.member.name)})}
-export function prepareAllocations(rows,values,{buckets=[],logs=[],members=[],actor='',at=new Date().toISOString(),unique=()=>crypto.randomUUID()}={}){
+export function prepareAllocations(rows,values,{buckets=[],logs=[],members=[],actor='',at=new Date().toISOString(),unique=()=>crypto.randomUUID(),resolvePrevious=null}={}){
  if(!rows.length||rows.length>200)throw Error('Pilih 1–200 kunjungan.');if(new Set(rows.map(splitKey)).size!==rows.length)throw Error('Kunjungan terpilih berulang.');
- const prepared=rows.map(row=>{const key=splitKey(row),old=allocationFor(buckets,row),shares=values.clear?[]:validateShares(values.shares,members,values.primaryPicId,{old});const accountPicId=values.accountPicByKey?.[key]??values.accountPicId;if(accountPicId&&!members.some(m=>m.id===accountPicId))throw Error('PIC account tidak tersedia.');const account=members.find(m=>m.id===accountPicId);
+ const prepared=rows.map(row=>{const key=splitKey(row),old=allocationFor(buckets,row)||resolvePrevious?.(row)||null,shares=values.clear?[]:validateShares(values.shares,members,values.primaryPicId,{old});const accountPicId=values.accountPicByKey?.[key]??values.accountPicId;if(accountPicId&&!members.some(m=>m.id===accountPicId))throw Error('PIC account tidak tersedia.');const account=members.find(m=>m.id===accountPicId);
   const next={key,patientKey:patientKey(row),primaryPicId:values.clear?'':values.primaryPicId,accountPicId:values.clear?'':accountPicId||'',accountPicName:account?.name||'',shares,note:String(values.note||'').trim(),cleared:!!values.clear,updatedAt:at,actor};if(next.note.length>700)throw Error('Catatan maksimal 700 karakter.');return {key,old,next}});
  const nextBuckets=new Map(buckets.map(b=>[b.id,{...b,values:{...(b.values||{})}}])),nextLogs=new Map(logs.map(b=>[b.id,{...b,items:[...(b.items||[])]}]));
  for(const {key,old,next} of prepared){const id=allocationBucket(key),bucket=nextBuckets.get(id)||{id,values:{}};bucket.values[key]=next;nextBuckets.set(id,bucket);const logId=allocationBucket(key,'team-history-'),log=nextLogs.get(logId)||{id:logId,items:[]};log.items.push({id:unique(),key,at,actor,before:old,after:next});nextLogs.set(logId,log)}
