@@ -5,7 +5,8 @@ import {createDispositions} from './hospitalops-dispositions.js?v=20261121-sortc
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261202-revenuezero1';
 import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261202-revenuezero1';
 import {createDirectory} from './hospitalops-directory.js?v=20261126-labfix1';
-import {createTeam} from './hospitalops-team.js?v=20261206-managed1';
+import {createWorkspace} from './hospitalops-workspace.js?v=20261206-workspace1';
+import {createTeam} from './hospitalops-team.js?v=20261206-workspace1';
 import {createTargets} from './hospitalops-targets.js?v=20261206-careclass1';
 import {createVisuals} from './hospitalops-visuals.js?v=20261205-bi1';
 import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-pic2';
@@ -38,7 +39,7 @@ const org=()=>state.workspace;
 const data=()=>org().data;
 const mod=id=>[...modules,...data().custom].find(m=>m[0]===id);
 const canAdmin=()=>['owner','manager'].includes(state.workspace?.role);
-const staffMenus=['my-workspace','patients','partners','directory','calendar','tasks'];
+const staffMenus=['my-workspace','patients','partners','directory','calendar','tasks','pipeline','pks','events','pkrs','mcu','promo'];
 const allowed=m=>m&&!data().disabled.includes(m[0])&&(canAdmin()||staffMenus.includes(m[0]));
 const records=id=>data().records[id]||[];
 function currentDate(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
@@ -67,12 +68,12 @@ function pill(s){return '<span class="pill '+(['Proposal','Negosiasi','Diproses'
 function goto(id){if(!allowed(mod(id)))return;page=id;query='';statusFilter='';patientFilters={};document.querySelector('#sidebar').classList.remove('open');render();window.scrollTo(0,0)}
 function nav(id){return 'data-nav="'+esc(id)+'"'}
 function render(){
-  const visible=[...modules,...data().custom].filter(allowed);
+  const visible=[...modules,...data().custom].filter(allowed).filter(m=>canAdmin()||m[0]==='my-workspace');
   const groups=[...new Set(visible.map(m=>m[3]))];
-  document.querySelector('#sidebar').innerHTML='<div class="brand"><span class="logo">'+icon('brand')+'</span><div>HospitalOps<small>Sales & Marketing</small></div></div><button class="org" data-action="org"><span class="orgmark">'+initials(org().name)+'</span><span>'+esc(org().name)+'<small>Organisasi</small></span>'+icon('chev')+'</button><nav>'+groups.map(g=>'<span class="navlabel">'+esc(g.toUpperCase())+'</span>'+visible.filter(m=>m[3]===g).map(m=>'<button class="navbtn '+(page===m[0]?'active':'')+'" '+nav(m[0])+(page===m[0]?' aria-current="page"':'')+'>'+icon(m[2])+esc(m[1])+'</button>').join('')).join('')+'</nav><footer><div class="person"><span class="avatar" aria-hidden="true">'+initials(accountName())+'</span><span>'+esc(accountName())+'<small>'+esc(accountRole())+'</small></span></div></footer>';
+  document.querySelector('#sidebar').innerHTML='<div class="brand"><span class="logo">'+icon('brand')+'</span><div>HospitalOps<small>Sales & Marketing</small></div></div><button class="org" data-action="org"><span class="orgmark">'+initials(org().name)+'</span><span>'+esc(org().name)+'<small>Organisasi</small></span>'+icon('chev')+'</button><nav>'+groups.map(g=>'<span class="navlabel">'+esc(g.toUpperCase())+'</span>'+visible.filter(m=>m[3]===g).map(m=>'<button class="navbtn '+(page===m[0]?'active':'')+'" '+nav(m[0])+(page===m[0]?' aria-current="page"':'')+'>'+icon(m[2])+esc(m[1])+'</button>').join('')).join('')+(!canAdmin()?'<button class="navbtn" data-action="org">Akun &amp; Organisasi</button>':'')+'</nav><footer><div class="person"><span class="avatar" aria-hidden="true">'+initials(accountName())+'</span><span>'+esc(accountName())+'<small>'+esc(accountRole())+'</small></span></div></footer>';
   document.querySelector('#topbar').innerHTML='<button class="iconbtn mobile" data-action="menu" aria-label="Buka menu">'+icon('menu')+'</button><div class="bread"><span>'+esc(org().name)+'</span><span>/</span><strong>'+esc(mod(page)[1])+'</strong></div><div class="tools"><span class="badge"><i class="dot"></i> Supabase</span><button class="iconbtn" data-action="notifications" aria-label="Pengaturan notifikasi">'+icon('bell')+'</button></div>';
   const content=document.querySelector('#content');
-  const views={accounts:accountAdmin.view,overview,'my-workspace':team.myView,'workspace-team':team.view,patients:patientData.view,directory:()=>directory.view()+patientFields.sourcesPanel(),'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
+  const views={accounts:accountAdmin.view,overview,'my-workspace':workspace.view,'workspace-team':team.view,patients:patientData.view,directory:()=>directory.view()+patientFields.sourcesPanel(),'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
   content.innerHTML=(views[page]||recordView)();applyAccess();
 }
 function heading(title,sub,actions='',tag=''){return '<div class="heading"><div>'+(tag?'<div class="eyebrow">'+esc(tag)+'</div>':'')+'<h1>'+esc(title)+'</h1><p class="sub">'+esc(sub)+'</p></div><div class="actions">'+actions+'</div></div>'}
@@ -278,6 +279,8 @@ const patientData=createPatients({records,data,heading,panel,button,table,esc,sh
   demo:false,wide:()=>modal.classList.add('lead-dialog')});
 const patientFields=createPatientFields({contributionAction:row=>team.patientAction(row),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,fmt,unique,rows:()=>directory.patients(patientData.all()),labAutomatic:row=>labTariffs.enrich([row])[0][14],labExplain:labTariffs.explain,goto,close:()=>modal.close(),actor:()=>currentUser?.email||previewRole,wide:()=>modal.classList.add('lead-dialog')});
 const team=createTeam({rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,goto,toast,scope:()=>state.workspace?.id||'',actor:()=>currentUser?.email||previewRole,isManager:()=>['owner','manager','director'].includes(state.workspace?.role),currentUser:()=>currentUser?{id:currentUser.id,email:currentUser.email,name:currentUser.user_metadata?.full_name||currentUser.user_metadata?.name}:null,demo:false,page:()=>page,patientDetail:row=>row&&patientFields.detail(row),wide:()=>modal.classList.add('lead-dialog')});
+const workspace=createWorkspace({team,records,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),scope:()=>state.workspace?.id||'',org:()=>org().name,demo:false,esc,button,panel,table,money,heading,render,today:()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),stage:r=>b2b.stage(r),patient:r=>patientFields.detail(r),partner:id=>partnerPatients.detailByKey(id),pipeline:id=>b2b.detailById(id),agreement:id=>{operations.click({ops:'detail',opsId:id});modal.classList.add('lead-dialog')},record:(module,id)=>{if(canAdmin())return edit(module,id);const r=records(module).find(r=>r.id===id);if(r)show(r.name,'<dl>'+[['PIC',r.owner||r.assignee||'Belum ditentukan'],['Tanggal',r.date||'—'],['Deadline',r.deadline||'—'],['Status',r.status||'—'],['Hasil / Catatan',r.note||'—']].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>')}});
+
 const accountAdmin=createAccountsUI({heading,panel,button,table,label,input,select,esc,show,form,api:manageStaffAccounts,scope:()=>state.workspace?.id||'',role:()=>state.workspace?.role,staff:team.staff,render});
 const targets=createTargets({rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,patientDetail:row=>row&&patientFields.detail(row),scope:()=>state.workspace?.id||'',actor:()=>currentUser?.email||previewRole,wide:()=>modal.classList.add('lead-dialog')});
 const visuals=createVisuals({render,patientDetail:row=>row&&patientFields.detail(row),rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,money,unique,
@@ -483,6 +486,7 @@ document.addEventListener('click',async e=>{
  if(b.dataset.partnerPatients){partnerPatients.click(b.dataset);return}
  if(b.dataset.labTariff){labTariffs.click(b.dataset);return}
  if(b.dataset.directory){directory.click(b.dataset);return}
+ if(b.dataset.workspace){workspace.click(b.dataset);return}
  if(b.dataset.team){team.click(b.dataset);return}
  if(b.dataset.target){targets.click(b.dataset);return}
  if(b.dataset.visual){visuals.click(b.dataset);return}
@@ -514,7 +518,7 @@ document.addEventListener('input',e=>{
  if(e.target.id==='disposition-search'){dispositions.change(e.target);return}
  if(partnerPatients.change(e.target))return;
  if(e.target.id==='directory-query'){directory.change(e.target);return}
- if(team.change(e.target)||targets.change(e.target)||visuals.change(e.target))return;
+ if(workspace.change(e.target)||team.change(e.target)||targets.change(e.target)||visuals.change(e.target))return;
  if(e.target.id==='patients-query'){patientData.change(e.target);return}
  if(e.target.id==='b2b-query'){b2b.change(e.target);return}
  if(e.target.id==='leadQuery'){
@@ -529,7 +533,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',async e=>{
  if(!state.workspace)return;
  const t=e.target;
- if(patientFields.change(t)||await dispositions.change(t)||partnerPatients.change(t)||await directory.change(t)||team.change(t)||targets.change(t)||visuals.change(t)||await patientData.change(t)||b2b.change(t)||await operations.change(t))return;
+ if(workspace.change(t)||patientFields.change(t)||await dispositions.change(t)||partnerPatients.change(t)||await directory.change(t)||team.change(t)||targets.change(t)||visuals.change(t)||await patientData.change(t)||b2b.change(t)||await operations.change(t))return;
  if(t.id==='leadMonth'&&t.value&&t.validity.valid){
   leadState.month=t.value;
   render();document.querySelector('#leadMonth').focus();
@@ -572,7 +576,7 @@ document.addEventListener('submit',async e=>{
    const result=await (kind==='disposition-save'?dispositions:kind.startsWith('partner-')?partnerPatients:kind.startsWith('lab-tariff-')?labTariffs:kind.startsWith('directory-')?directory:kind.startsWith('visual-')?visuals:kind.startsWith('target-')?targets:kind.startsWith('team-')?team:['patient-upload','patient-undo'].includes(kind)?patientData:kind.startsWith('patient-')?patientFields:kind.startsWith('b2b-')?b2b:operations).mutate(f,v);
    await saveChanges(workspace,before);
    if(state.workspace!==workspace)return;
-   modal.close();goto(result.page);if(result.patientKey)patientFields.detailByKey(result.patientKey);if(result.partnerKey)partnerPatients.detailByKey(result.partnerKey);if(result.opportunityId)b2b.detailById(result.opportunityId);toast(result.message);
+   modal.close();goto(page==='my-workspace'?'my-workspace':result.page);if(result.patientKey)patientFields.detailByKey(result.patientKey);if(result.partnerKey)partnerPatients.detailByKey(result.partnerKey);if(result.opportunityId)b2b.detailById(result.opportunityId);toast(result.message);
   }catch(error){workspace.data=before;if(state.workspace===workspace)cloudError(error)}
   finally{working=false;submit.disabled=false}
   return;
@@ -643,3 +647,5 @@ document.addEventListener('submit',async e=>{
 accountView('loading');
 if(startupAuthIssue)history.replaceState(null,'',cleanAuthUrl(location.href));
 watchUser(refreshAccount,cloudError,user=>{currentUser=user;clearWorkspace();accountView('recovery');});
+
+document.addEventListener('keydown',e=>{const b=e.target.closest?.('[role="tab"][data-workspace="tab"]');if(!b||!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;const tabs=[...b.parentElement.querySelectorAll('[role="tab"]')],i=tabs.indexOf(b),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;e.preventDefault();workspace.click(tabs[next].dataset);});

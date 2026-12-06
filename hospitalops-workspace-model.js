@@ -1,0 +1,9 @@
+// Shared read-only workspace filtering. IDs establish ownership; exact legacy names are a fallback.
+export const workspaceTabs=[['dashboard','Dashboard'],['kpi','My KPI'],['tasks','Task'],['pipeline','Pipeline'],['pks','MoU'],['events','Event'],['partners','Mitra'],['patients','Pasien']];
+const norm=v=>String(v??'').trim().toLocaleLowerCase('id-ID');
+export function matchPic(value,members){const v=norm(value);if(!v)return '';const ids=members.filter(p=>[p.id,p.userId].some(x=>x&&norm(x)===v));if(ids.length===1)return ids[0].id;const aliases=members.filter(p=>[p.name,p.username,p.email].some(x=>x&&norm(x)===v));return aliases.length===1?aliases[0].id:'';}
+export function recordPics(r,members,linked=null){const values=[r.picId,r.ownerId,r.assigneeId,r.accountPicId,r.primaryPicId,r.owner,r.assignee,r.pic,...(r.participantsPicIds||[]),...(r.teamPicIds||[])];if(linked)values.push(linked.accountPicId,linked.accountPicName);return [...new Set(values.map(v=>matchPic(v,members)).filter(Boolean))];}
+export function allocationPics(a){return a&&!a.cleared?[...new Set([a.accountPicId,a.primaryPicId,...(a.shares||[]).map(s=>s.picId)].filter(Boolean))]:[];}
+export function inScope(ids,scope,current,selected=[]){if(scope==='all')return true;const wanted=scope==='mine'?[current]:selected;return wanted.some(id=>id&&ids.includes(id));}
+export function inMonth(date,month){return /^\d{4}-\d{2}-\d{2}$/.test(String(date||''))&&date.startsWith(month);}
+export function activeDuring(r,month,kind){const end=month+'-31';if(kind==='pks')return (!r.start||r.start<=end)&&(!r.end||r.end>=month+'-01');if(kind==='pipeline')return !r.date||r.date<=end;if(kind==='tasks')return inMonth(r.deadline||r.date,month)||(!/^(done|selesai|batal|cancelled)$/i.test(r.status||'')&&!!(r.deadline||r.date)&&(r.deadline||r.date)<month+'-01');return inMonth(r.date,month);}
