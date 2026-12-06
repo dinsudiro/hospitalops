@@ -1,10 +1,11 @@
-import {validateAuthForm,authErrorMessage,authCallbackIssue,cleanAuthUrl} from './hospitalops-auth.js?v=20261206-auth1';
+import {createAccountsUI} from './hospitalops-accounts.js?v=20261206-managed1';
+import {validateAuthForm,authErrorMessage,authCallbackIssue,cleanAuthUrl} from './hospitalops-auth.js?v=20261206-managed1';
 import {installTableSorting} from './hospitalops-table-sort.js?v=20261121-sortcards1';
 import {createDispositions} from './hospitalops-dispositions.js?v=20261121-sortcards1';
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261202-revenuezero1';
 import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261202-revenuezero1';
 import {createDirectory} from './hospitalops-directory.js?v=20261126-labfix1';
-import {createTeam} from './hospitalops-team.js?v=20261206-pic2';
+import {createTeam} from './hospitalops-team.js?v=20261206-managed1';
 import {createTargets} from './hospitalops-targets.js?v=20261206-careclass1';
 import {createVisuals} from './hospitalops-visuals.js?v=20261205-bi1';
 import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-pic2';
@@ -13,8 +14,8 @@ import { createOperations } from './hospitalops-operations.js?v=20261122-pks-tab
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
- createOrganization, joinOrganization, grantManager, loadOrganization, saveChanges
-} from './supabase-client.js?v=20261206-auth1';
+ createOrganization, joinOrganization, grantManager, loadOrganization, saveChanges, manageStaffAccounts
+} from './supabase-client.js?v=20261206-managed1';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -25,7 +26,7 @@ const modules=[
 ['overview','Ringkasan','home','Ruang kerja'],['my-workspace','My Workspace','people','Ruang kerja'],['workspace-team','Workspace Team','sales','Ruang kerja'],['import-doc','Impor Dokumen','content','Ruang kerja'],['pks','PKS / MoU','content','Sales & Relasi'],['dispositions','Surat Disposisi','content','Sales & Relasi'],['calendar','Kalender Terpadu','calendar','Ruang kerja'],['tasks','Delegasi Tugas','tasks','Ruang kerja'],
 ['partners','Mitra B2B','people','Sales & Relasi'],['pipeline','Pipeline Sales B2B','sales','Sales & Relasi',[4,7]],['referrals','Rujukan Mitra','people','Sales & Relasi',[4,7]],['canvass','Canvassing','pin','Sales & Relasi',[4]],['visits','Laporan Visit','content','Sales & Relasi',[4,7]],
 ['digital','Digital Marketing','digital','Digital Marketing',[1,6]],['leads','Leads Tracking','people','Digital Marketing',[1,6]],['spend','Kontrol Ads Spend','money','Digital Marketing',[1,6]],['conv','Konversi Ads','sales','Digital Marketing',[1,6]],['social','Planner Media Sosial','calendar','Digital Marketing',[1,2,5,6]],['articles','Planner Artikel Website','content','Digital Marketing',[1,2,6]],['promo','Jadwal Campaign Promo','digital','Digital Marketing',[1,2,4,6,7]],['video','Planner Produksi Video','video','Digital Marketing',[1,2,5,6]],
-['events','Event Activation','calendar','Program & layanan',[3,4,5,6,7]],['pkrs','Planner Promkes','heart','Program & layanan',[3,5,6]],['mcu','Jadwal MCU Onsite','brand','Program & layanan',[4,7]],['directory','Ref Direktori','content','Organisasi'],['lab-tariffs','Tarif Lab B2B','money','Organisasi'],['patients','Data Pasien','people','Pelaporan & analisis',[4]],['targets','Monitoring Target','sales','Pelaporan & analisis'],['visuals','Visualisasi Data','sales','Pelaporan & analisis'],['report','Pelaporan','content','Pelaporan & analisis',[1,3,4,6,7]],['analysis','Analisis Kinerja','sales','Pelaporan & analisis',[1,6,7]],['patient-fields','Pengaturan Field & Formulir','settings','Organisasi'],['settings','Pengaturan Modul','settings','Organisasi',[]]
+['events','Event Activation','calendar','Program & layanan',[3,4,5,6,7]],['pkrs','Planner Promkes','heart','Program & layanan',[3,5,6]],['mcu','Jadwal MCU Onsite','brand','Program & layanan',[4,7]],['accounts','Kelola Akun Staf','people','Organisasi'],['directory','Ref Direktori','content','Organisasi'],['lab-tariffs','Tarif Lab B2B','money','Organisasi'],['patients','Data Pasien','people','Pelaporan & analisis',[4]],['targets','Monitoring Target','sales','Pelaporan & analisis'],['visuals','Visualisasi Data','sales','Pelaporan & analisis'],['report','Pelaporan','content','Pelaporan & analisis',[1,3,4,6,7]],['analysis','Analisis Kinerja','sales','Pelaporan & analisis',[1,6,7]],['patient-fields','Pengaturan Field & Formulir','settings','Organisasi'],['settings','Pengaturan Modul','settings','Organisasi',[]]
 ];
 function campaigns(){return Object.fromEntries(records('promo').map(r=>[r.campaign||r.id,r.name]))}
 const planIds=['canvass','visits','digital','social','articles','promo','video','events','pkrs','mcu','tasks'];
@@ -36,7 +37,9 @@ let page='overview',period='Bulanan',chartType='out',query='',statusFilter='',pa
 const org=()=>state.workspace;
 const data=()=>org().data;
 const mod=id=>[...modules,...data().custom].find(m=>m[0]===id);
-const allowed=m=>m&&!data().disabled.includes(m[0]);
+const canAdmin=()=>['owner','manager'].includes(state.workspace?.role);
+const staffMenus=['my-workspace','patients','partners','directory','calendar','tasks'];
+const allowed=m=>m&&!data().disabled.includes(m[0])&&(canAdmin()||staffMenus.includes(m[0]));
 const records=id=>data().records[id]||[];
 function currentDate(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
 const fixedDate=currentDate();
@@ -69,8 +72,8 @@ function render(){
   document.querySelector('#sidebar').innerHTML='<div class="brand"><span class="logo">'+icon('brand')+'</span><div>HospitalOps<small>Sales & Marketing</small></div></div><button class="org" data-action="org"><span class="orgmark">'+initials(org().name)+'</span><span>'+esc(org().name)+'<small>Organisasi</small></span>'+icon('chev')+'</button><nav>'+groups.map(g=>'<span class="navlabel">'+esc(g.toUpperCase())+'</span>'+visible.filter(m=>m[3]===g).map(m=>'<button class="navbtn '+(page===m[0]?'active':'')+'" '+nav(m[0])+(page===m[0]?' aria-current="page"':'')+'>'+icon(m[2])+esc(m[1])+'</button>').join('')).join('')+'</nav><footer><div class="person"><span class="avatar" aria-hidden="true">'+initials(accountName())+'</span><span>'+esc(accountName())+'<small>'+esc(accountRole())+'</small></span></div></footer>';
   document.querySelector('#topbar').innerHTML='<button class="iconbtn mobile" data-action="menu" aria-label="Buka menu">'+icon('menu')+'</button><div class="bread"><span>'+esc(org().name)+'</span><span>/</span><strong>'+esc(mod(page)[1])+'</strong></div><div class="tools"><span class="badge"><i class="dot"></i> Supabase</span><button class="iconbtn" data-action="notifications" aria-label="Pengaturan notifikasi">'+icon('bell')+'</button></div>';
   const content=document.querySelector('#content');
-  const views={overview,'my-workspace':team.myView,'workspace-team':team.view,patients:patientData.view,directory:()=>directory.view()+patientFields.sourcesPanel(),'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
-  content.innerHTML=(views[page]||recordView)();
+  const views={accounts:accountAdmin.view,overview,'my-workspace':team.myView,'workspace-team':team.view,patients:patientData.view,directory:()=>directory.view()+patientFields.sourcesPanel(),'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
+  content.innerHTML=(views[page]||recordView)();applyAccess();
 }
 function heading(title,sub,actions='',tag=''){return '<div class="heading"><div>'+(tag?'<div class="eyebrow">'+esc(tag)+'</div>':'')+'<h1>'+esc(title)+'</h1><p class="sub">'+esc(sub)+'</p></div><div class="actions">'+actions+'</div></div>'}
 function panel(title,sub,body,action=''){return '<section class="panel card"><div class="panel-head"><div><h2>'+esc(title)+'</h2><p class="sub">'+esc(sub)+'</p></div>'+action+'</div>'+body+'</section>'}
@@ -275,6 +278,7 @@ const patientData=createPatients({records,data,heading,panel,button,table,esc,sh
   demo:false,wide:()=>modal.classList.add('lead-dialog')});
 const patientFields=createPatientFields({contributionAction:row=>team.patientAction(row),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,fmt,unique,rows:()=>directory.patients(patientData.all()),labAutomatic:row=>labTariffs.enrich([row])[0][14],labExplain:labTariffs.explain,goto,close:()=>modal.close(),actor:()=>currentUser?.email||previewRole,wide:()=>modal.classList.add('lead-dialog')});
 const team=createTeam({rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,goto,toast,scope:()=>state.workspace?.id||'',actor:()=>currentUser?.email||previewRole,isManager:()=>['owner','manager','director'].includes(state.workspace?.role),currentUser:()=>currentUser?{id:currentUser.id,email:currentUser.email,name:currentUser.user_metadata?.full_name||currentUser.user_metadata?.name}:null,demo:false,page:()=>page,patientDetail:row=>row&&patientFields.detail(row),wide:()=>modal.classList.add('lead-dialog')});
+const accountAdmin=createAccountsUI({heading,panel,button,table,label,input,select,esc,show,form,api:manageStaffAccounts,scope:()=>state.workspace?.id||'',role:()=>state.workspace?.role,staff:team.staff,render});
 const targets=createTargets({rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,patientDetail:row=>row&&patientFields.detail(row),scope:()=>state.workspace?.id||'',actor:()=>currentUser?.email||previewRole,wide:()=>modal.classList.add('lead-dialog')});
 const visuals=createVisuals({render,patientDetail:row=>row&&patientFields.detail(row),rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,money,unique,
  wide:()=>modal.classList.add('lead-dialog')});
@@ -299,10 +303,11 @@ installTableSorting({scope:()=>state.workspace?.data,context:()=>page,customSort
  if(table.closest('#partner-detail-results')){partnerPatients.sortDetail(column,descending);return true}
  return false;
 }});
+function applyAccess(){document.body.dataset.access=state.workspace&&!canAdmin()?'staff':'admin';if(!state.workspace||canAdmin())return;document.querySelectorAll('form[data-form]').forEach(f=>{if(['team-pic-request','team-pic-transition'].includes(f.dataset.form))return;for(const el of f.querySelectorAll('input,select,textarea,button[type="submit"],button.primary'))el.disabled=true;});}
 function show(title,body){
  modal.classList.remove('lead-dialog');
  modal.innerHTML='<div class="modalhead"><h2 id="modal-title">'+esc(title)+'</h2><button type="button" class="iconbtn" aria-label="Tutup" data-action="close">'+icon('close')+'</button></div>'+body+'<p id="cloudError" role="alert"></p>';
- if(!modal.open) modal.showModal();
+ if(!modal.open) modal.showModal();applyAccess();
 }
 function form(kind,fields,submit='Simpan',meta=''){
  return '<form class="form" data-form="'+kind+'" '+meta+'>'+fields+'<div class="actions">'+button('Batal','data-action="close"')+'<button class="btn primary">'+esc(submit)+'</button></div></form>';
@@ -355,6 +360,7 @@ const accountRole=()=>({owner:'Pemilik organisasi',manager:'Manager',director:'D
 const gate=document.querySelector('#account');
 const shell=document.querySelector('.shell');
 function accountView(mode){
+  if(mode==='register'){mode='login';accountMessage='Akun staf didaftarkan oleh Administrator atau Manager RS.';}
   authMode=mode;shell.hidden=true;gate.hidden=false;
   const brand='<div class="auth-brand">'+icon('brand')+'<strong>HospitalOps</strong></div>';
   const status='<p id="accountMessage" class="auth-message" role="status">'+esc(accountMessage)+'</p><p id="accountError" role="alert"></p>';
@@ -363,21 +369,21 @@ function accountView(mode){
     const entries=state.orgs.map(o=>button(o.name,'data-open-org="'+esc(o.id)+'"','brand')).join('');
     gate.innerHTML=brand+'<h1>Organisasi saya</h1><p class="sub">'+esc(accountName())+'<br>'+esc(currentUser.email)+'</p>'+status+
       (state.orgs.length?'<p>Pilih rumah sakit untuk membuka ruang kerja.</p>':'<p>Belum ada organisasi yang terhubung dengan akun ini. Untuk bergabung dengan RS yang sudah ada, berikan ID akun di bawah kepada pemilik organisasi.</p>')+
-      '<div class="auth-organizations">'+entries+'</div><div class="actions">'+button('Buat organisasi RS','data-account="create"','plus',true)+button('Akses organisasi tim','data-account="join"')+'</div>'+
+      '<div class="auth-organizations">'+entries+'</div><div class="actions">'+(state.orgs.some(o=>o.role==='owner')?button('Buat organisasi RS','data-account="create"','plus',true):'')+button('Akses organisasi tim','data-account="join"')+'</div>'+
       '<details><summary>ID akun untuk akses organisasi</summary><p><code class="auth-uid">'+esc(currentUser.uid)+'</code></p>'+button('Salin ID akun','data-account="copy-uid"')+'<p class="sub">Mendaftar akun belum memberikan akses ke data RS. Pemilik organisasi menentukan aksesnya.</p></details>'+button('Keluar dari akun','data-account="logout"');return;
   }
-  if(mode==='recovery'){
-    gate.innerHTML=brand+'<h1>Buat kata sandi baru</h1><p class="sub">'+esc(currentUser?.email||'')+'</p><form class="form" data-form="recovery">'+label('Kata sandi baru',input('password','','password','required minlength="8" autocomplete="new-password"'))+label('Ulangi kata sandi baru',input('confirmPassword','','password','required minlength="8" autocomplete="new-password"'))+status+'<button type="submit" class="btn primary">Simpan kata sandi baru</button></form><p class="sub">Minimal 8 karakter. Setelah berhasil, masuk kembali menggunakan kata sandi baru.</p>';return;
+  if(mode==='recovery'||mode==='setup'){
+    gate.innerHTML=brand+'<h1>'+(mode==='setup'?'Buat password pribadi':'Buat kata sandi baru')+'</h1><p class="sub">'+esc(currentUser?.email||'')+'</p><form class="form" data-form="'+(mode==='setup'?'setup-password':'recovery')+'">'+label('Kata sandi baru',input('password','','password','required minlength="8" autocomplete="new-password"'))+label('Ulangi kata sandi baru',input('confirmPassword','','password','required minlength="8" autocomplete="new-password"'))+status+'<button type="submit" class="btn primary">Simpan kata sandi baru</button></form><p class="sub">Minimal 8 karakter. Setelah berhasil, masuk kembali menggunakan kata sandi baru.</p>';return;
   }
   const isRegister=mode==='register',isReset=mode==='password',isResend=mode==='resend',title=isRegister?'Buat akun staf':isReset?'Lupa kata sandi':isResend?'Verifikasi email':'Masuk ke HospitalOps';
-  const intro=isRegister?'Gunakan email pribadi atau email kerja yang dapat Anda akses. Akun dapat ditautkan ke organisasi oleh pemilik RS.':isReset?'Kami akan mengirim tautan untuk membuat kata sandi baru.':isResend?'Kirim ulang tautan verifikasi, lalu buka tautannya pada browser yang sama.':'Masuk ke ruang kerja rumah sakit Anda.';
+  const intro=isRegister?'Gunakan email pribadi atau email kerja yang dapat Anda akses. Akun dapat ditautkan ke organisasi oleh pemilik RS.':isReset?'Kami akan mengirim tautan untuk membuat kata sandi baru.':isResend?'Kirim ulang tautan verifikasi, lalu buka tautannya pada browser yang sama.':'Akun staf didaftarkan oleh Administrator atau Manager rumah sakit.';
   const fields=(isRegister?label('Nama lengkap',input('name','','text','required maxlength="100" autocomplete="name"')):'')+label('Email',input('email',accountEmail||currentUser?.email||'','email','required autocomplete="email" inputmode="email"'))+
     (isReset||isResend?'':label('Kata sandi',input('password','','password','required '+(isRegister?'minlength="8" ':'')+'autocomplete="'+(isRegister?'new-password':'current-password')+'"')))+
     (isRegister?label('Ulangi kata sandi',input('confirmPassword','','password','required minlength="8" autocomplete="new-password"'))+'<p class="sub">Minimal 8 karakter.</p>':'');
-  gate.innerHTML=brand+'<h1>'+title+'</h1><p class="sub">'+intro+'</p><form class="form" data-form="'+mode+'">'+fields+status+'<button type="submit" class="btn primary">'+(isReset?'Kirim tautan pemulihan':isResend?'Kirim ulang verifikasi':isRegister?'Daftar akun':'Masuk')+'</button></form><div class="actions">'+(mode==='login'?button('Buat akun','data-account="register"')+button('Lupa kata sandi','data-account="password"')+button('Kirim ulang verifikasi','data-account="resend"'):button('Kembali ke login','data-account="login"'))+'</div><p class="auth-demo-link"><a href="./demo.html">Jelajahi demo HospitalOps</a></p>';
+  gate.innerHTML=brand+'<h1>'+title+'</h1><p class="sub">'+intro+'</p><form class="form" data-form="'+mode+'">'+fields+status+'<button type="submit" class="btn primary">'+(isReset?'Kirim tautan pemulihan':isResend?'Kirim ulang verifikasi':isRegister?'Daftar akun':'Masuk')+'</button></form><div class="actions">'+(mode==='login'?button('Lupa kata sandi','data-account="password"'):button('Kembali ke login','data-account="login"'))+'</div><p class="auth-demo-link"><a href="./demo.html">Jelajahi demo HospitalOps</a></p>';
 }
 function cloudError(error){const message=authErrorMessage(error),target=modal.open?modal.querySelector('#cloudError'):gate.querySelector('#accountError');if(target&&(!gate.hidden||modal.open)){target.textContent=message;return;}if(shell.hidden){gate.innerHTML='<h1>HospitalOps</h1><p role="alert">'+esc(message)+'</p>'+button('Coba lagi','data-account="retry"')+button('Kembali ke login','data-account="login"');}else toast(message);}
-function clearWorkspace(){state={org:null,orgs:[],workspace:null};modal.close();for(const id of ['sidebar','topbar','content'])document.getElementById(id).replaceChildren();}
+function clearWorkspace(){document.body.dataset.access='';state={org:null,orgs:[],workspace:null};modal.close();for(const id of ['sidebar','topbar','content'])document.getElementById(id).replaceChildren();}
 async function openOrganization(id){
   const user=currentUser;
   const loaded=await loadOrganization(id,user.uid);
@@ -387,13 +393,14 @@ async function openOrganization(id){
   state.workspace=loaded;
   gate.hidden=true;
   shell.hidden=false;
-  reset();
+  if(canAdmin())reset();else goto('my-workspace');
 }
 async function refreshAccount(user){
   currentUser=user;
   clearWorkspace();
   if(!user&&authMode==='recovery')accountMessage='Sesi pemulihan berakhir. Silakan masuk atau minta tautan baru.';
   accountView(user?'loading':'login');
+  if(user?.app_metadata?.hospitalops_password_pending){accountView('setup');return;}
   if(!user){if(startupAuthIssue){cloudError(startupAuthIssue);startupAuthIssue=null;}return;}
   try{
     const organizations=await listOrganizations(user.uid);
@@ -421,18 +428,18 @@ function accountAction(action){
 }
 function workspaceSettings(){
   const org=state.workspace,linkedPic=team.staff().find(p=>p.userId===currentUser.uid&&!p.synthetic);
-  const invite=org.role==='owner'?'<h3>Tambah akses Manager</h3><p class="sub">Akun harus sudah terdaftar. Akses ini memberi kewenangan Manager pada organisasi ini.</p>'+form('grant-manager',label('UID akun Manager',input('uid','','text','required pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"')),'Tambahkan Manager'):'';
-  show('Akun & Organisasi','<h3>'+esc(accountName())+'</h3><p>'+esc(currentUser.email)+'<br>Peran: '+esc(accountRole())+'</p><p>Profil PIC: <strong>'+esc(linkedPic?.name||'Belum ditautkan')+'</strong></p><p class="sub">ID akun <code class="auth-uid">'+esc(currentUser.uid)+'</code></p><div class="actions">'+button('Salin ID akun','data-account="copy-uid"')+(['owner','manager','director'].includes(org.role)&&allowed(mod('workspace-team'))?button('Kelola penautan PIC','data-account="link-pic"'):'')+'</div><p class="sub">Penautan PIC memakai ID akun. Nama yang sama tidak otomatis memberi akses atau memindahkan kontribusi.</p><hr><p><strong>'+esc(org.name)+'</strong></p><p class="sub">ID organisasi <code>'+esc(org.id)+'</code></p><div class="actions">'+button('Pindah organisasi','data-account="choose"')+button('Keluar dari akun','data-account="logout"')+'</div>'+invite);
+  show('Akun & Organisasi','<h3>'+esc(accountName())+'</h3><p>'+esc(currentUser.email)+'<br>Peran: '+esc(accountRole())+'</p><p>Profil PIC: <strong>'+esc(linkedPic?.name||'Belum ditautkan')+'</strong></p><p class="sub">ID akun <code class="auth-uid">'+esc(currentUser.uid)+'</code></p><div class="actions">'+button('Salin ID akun','data-account="copy-uid"')+(['owner','manager','director'].includes(org.role)&&allowed(mod('workspace-team'))?button('Kelola penautan PIC','data-account="link-pic"'):'')+'</div><p class="sub">Penautan PIC memakai ID akun. Nama yang sama tidak otomatis memberi akses atau memindahkan kontribusi.</p><hr><p><strong>'+esc(org.name)+'</strong></p><p class="sub">ID organisasi <code>'+esc(org.id)+'</code></p><div class="actions">'+button('Pindah organisasi','data-account="choose"')+button('Keluar dari akun','data-account="logout"')+'</div>'+(canAdmin()?'<div class="actions">'+button('Kelola akun staf','data-nav="accounts"')+'</div>':'') );
 }
 async function handleAccount(form,values){
   const kind=form.dataset.form;
-  if(['login','register','password','resend','recovery'].includes(kind)){
-    const v=validateAuthForm(kind,values);if(v.email)accountEmail=v.email;
+  if(kind==='create-staff'){await accountAdmin.create(values);const id=state.workspace.id;modal.close();await openOrganization(id);goto('accounts');toast('Akun staf dibuat. Staf wajib mengganti password saat masuk pertama.');return;}
+  if(['login','register','password','resend','recovery','setup-password'].includes(kind)){
+    const v=validateAuthForm(kind==='setup-password'?'recovery':kind,values);if(v.email)accountEmail=v.email;
     if(kind==='login'){accountMessage='';await login(v.email,v.password);}
     if(kind==='register'){const result=await register(v.email,v.password,v.name);if(!result.session){accountMessage='Jika email belum terdaftar, tautan verifikasi akan dikirim. Periksa inbox dan spam, lalu buka tautannya di browser ini.';emailReadyAt=Date.now()+60000;accountView('resend');}}
-    if(kind==='recovery'){
+    if(kind==='recovery'||kind==='setup-password'){
       if(!currentUser)throw Object.assign(Error('Sesi pemulihan berakhir.'),{code:'session_not_found'});
-      await updatePassword(v.password);history.replaceState(null,'',cleanAuthUrl(location.href));authMode='login';accountEmail=currentUser.email||accountEmail;accountMessage='Kata sandi berhasil diperbarui. Silakan masuk kembali.';await logout();
+      if(kind==='setup-password')await manageStaffAccounts({action:'complete-password',password:v.password});else await updatePassword(v.password);history.replaceState(null,'',cleanAuthUrl(location.href));authMode='login';accountEmail=currentUser.email||accountEmail;accountMessage='Kata sandi berhasil diperbarui. Silakan masuk kembali.';await logout();
     }
     if(kind==='password'||kind==='resend'){
       if(Date.now()<emailReadyAt)throw Error('Tunggu '+Math.ceil((emailReadyAt-Date.now())/1000)+' detik sebelum meminta email lagi.');
@@ -459,6 +466,7 @@ async function handleAccount(form,values){
 
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b||working)return;
+ if(b.dataset.staff){await accountAdmin.click(b.dataset.staff);return;}
  if(b.dataset.openOrg||b.dataset.account){
   working=true;
   try{
@@ -546,7 +554,7 @@ document.addEventListener('submit',async e=>{
  const f=e.target,kind=f.dataset.form;if(!kind)return;e.preventDefault();
  if(working)return;
  const v=Object.fromEntries(new FormData(f));
- if(['login','register','password','resend','recovery','create-org','join-org','grant-manager'].includes(kind)){
+ if(['login','register','password','resend','recovery','setup-password','create-staff','create-org','join-org','grant-manager'].includes(kind)){
   working=true;
   const submit=f.querySelector('button[type="submit"],button.primary'),previousText=submit?.textContent;if(submit){submit.disabled=true;submit.textContent='Memproses…';}
   try{await handleAccount(f,v)}catch(error){cloudError(error)}finally{working=false;if(submit?.isConnected){submit.disabled=false;submit.textContent=previousText;}}
@@ -554,6 +562,7 @@ document.addEventListener('submit',async e=>{
  }
  const workspace=state.workspace;
  if(!workspace)return;
+ if(!canAdmin()&&!['team-pic-request','team-pic-transition'].includes(kind)){cloudError(new Error('Perubahan data ini hanya untuk Administrator atau Manager.'));return;}
  const before=structuredClone(data());
  if(kind==='activity'){edit(v.module);return}
  if(kind==='disposition-save'||kind.startsWith('partner-')||kind.startsWith('lab-tariff-')||kind.startsWith('directory-')||kind.startsWith('visual-')||kind.startsWith('target-')||kind.startsWith('team-')||kind.startsWith('patient-')||kind.startsWith('b2b-')||['ops-pks','ops-pks-link','ops-referral','ops-import'].includes(kind)){

@@ -59,37 +59,45 @@ node --experimental-vm-modules hospitalops-analytics.test.mjs
 ```
 
 
-## Autentikasi akun RS
+## Autentikasi akun RS dan pendaftaran staf
 
-- `index.html` adalah pintu masuk akun riil. Demo tetap tersedia melalui `demo.html`
-  dan menyediakan tombol **Masuk akun RS**. Data demo tidak otomatis dipindahkan.
-- Email/password, pendaftaran dengan nama lengkap dan konfirmasi password, pengiriman
-  ulang verifikasi, pemulihan password, pemeriksaan sesi melalui Supabase `getUser`,
-  dan keluar akun dikelola oleh `hospitalops-auth.js`. Password tidak disimpan oleh
-  kode aplikasi. Supabase SDK mengelola sesi menggunakan storage key yang sudah ada.
-- Callback recovery tidak tertimpa pemuatan organisasi atau token refresh. Setelah
-  password diperbarui, pengguna keluar dan diminta masuk kembali. Callback yang
-  kedaluwarsa menampilkan panduan meminta tautan baru. Query callback dibersihkan.
-- Nama pada metadata akun hanya untuk tampilan. Peran berasal dari keanggotaan RS
-  di database. Pendaftaran tidak otomatis memberi akses ke organisasi yang sudah ada.
-- Pemilik dapat menambahkan Manager melalui UID sesuai skema yang sudah terpasang.
-  Role staf dan pengamanan persetujuan PIC khusus di server merupakan tahap lanjutan.
-- **Akun & Organisasi** memperlihatkan identitas, peran, UID, dan status penautan PIC.
-  Penautan dilakukan oleh Manager lewat Daftar PIC, tanpa pencocokan nama otomatis.
+Status 6 Desember 2026:
 
-Konfigurasi dashboard Supabase yang harus diverifikasi sebelum penggunaan operasional:
+- Login akun pemilik, pemilihan Ummi Hospital, reload sesi, keluar, dan masuk kembali
+  telah diuji pada situs publik.
+- Site URL dan dua redirect konfirmasi/reset sudah diarahkan ke index.html HospitalOps.
+- Pendaftaran publik dinonaktifkan pada Supabase dan di aplikasi. Akun staf dibuat oleh
+  Administrator/Manager. Password tidak dikumpulkan lewat chat atau disimpan dalam kode.
+- Menu Kelola Akun Staf dan pratinjau formulir disiapkan. Tombol membuat akun tetap
+  tidak aktif sampai layanan backend tersedia. Belum ada akun staf baru yang dibuat.
+- Migrasi `hospitalops-accounts-schema.sql` dan Edge Function pada
+  `hospitalops-accounts-server.js` dan `hospitalops-accounts-deploy.json` adalah rancangan yang BELUM diterapkan.
+  Review otomatis menolak perubahan produksi pada RLS/izin dan pemasangan endpoint
+  admin berprivilege; persetujuan eksplisit diperlukan sebelum menerapkannya.
 
-1. Email/password aktif dan konfirmasi email tetap diaktifkan.
-2. Site URL: `https://dinsudiro.github.io/hospitalops/index.html`.
-3. Redirect allow list mencakup URL di atas dan
-   `https://dinsudiro.github.io/hospitalops/index.html?recovery=1`.
-4. Konfirmasi dan reset memakai template Supabase yang meneruskan RedirectTo.
-   Karena memakai PKCE, buka email menggunakan browser yang meminta tautan.
-5. Verifikasi pengiriman email/SMTP ke alamat staf yang akan digunakan.
-6. Uji akun riil: daftar, konfirmasi, masuk, akses organisasi, reload, keluar, dan reset.
-   Uji unit dan penolakan akun tidak ada tidak membuktikan pengiriman email atau
-   berhasilnya akses organisasi untuk akun riil.
+Perubahan backend yang disiapkan untuk persetujuan:
+
+1. Role owner, manager, staff; staf membaca data organisasi dan mengajukan/mengetahui
+   pergantian PIC; perubahan data operasional dibatasi ke Administrator/Manager.
+2. Akun baru memakai password sementara, wajib membuat password pribadi sebelum
+   membaca data RS. Nama tampilan berasal dari metadata; izin berasal dari database.
+3. Endpoint server membuat akun, keanggotaan, dan tautan PIC. Service-role key hanya
+   dipakai pada server. Gateway JWT verification tetap true, disertai pemeriksaan
+   token ke Supabase Auth dan keanggotaan aktif setiap permintaan.
+4. Manager hanya dapat membuat Staf; hanya pemilik dapat membuat Manager. Akun lama
+   dengan email sama tidak diubah. Jika penautan gagal, akun baru yang belum memiliki
+   akses dibatalkan. Tidak ada password yang dikembalikan pada respons API.
+5. Guard database untuk konfirmasi PIC utama, ACC Manager, audit server, dan histori
+   pengajuan yang tidak dapat dihapus. Aturan ini perlu diuji setelah migrasi disetujui.
+
+SMTP khusus belum dikonfigurasi. Akun yang dibuat admin tidak memerlukan email
+undangan; pengiriman tautan lupa password ke seluruh staf memerlukan SMTP.
+
+Verifikasi kode (tidak menggantikan uji migrasi/deployment produksi):
 
 ```sh
 node --experimental-vm-modules hospitalops-auth.test.mjs
+node --experimental-vm-modules hospitalops-accounts.test.mjs
+node --experimental-vm-modules hospitalops-team.test.mjs
+node --experimental-vm-modules hospitalops-pic-flow.test.mjs
 ```

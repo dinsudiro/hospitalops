@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/+esm';
-import {createAuth} from './hospitalops-auth.js?v=20261206-auth1';
+import {createAuth} from './hospitalops-auth.js?v=20261206-managed1';
 import { supabaseUrl, publishableKey } from './supabase-config.js';
 
 const client = createClient(supabaseUrl, publishableKey, {
@@ -19,8 +19,8 @@ export const updatePassword=auth.updatePassword;
 export const resendConfirmation=auth.resend;
 export async function listOrganizations(uid) {
   return unwrap(await client.from('hospitalops_members')
-    .select('workspace:hospitalops_workspaces(id,name)').eq('user_id',uid))
-    .map(member=>member.workspace).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name));
+    .select('role,workspace:hospitalops_workspaces(id,name)').eq('user_id',uid))
+    .filter(member=>member.workspace).map(member=>({...member.workspace,role:member.role})).sort((a,b)=>a.name.localeCompare(b.name));
 }
 export async function createOrganization(uid, name) {
   return unwrap(await client.rpc('hospitalops_create_workspace',{workspace_name:name}));
@@ -91,4 +91,10 @@ export async function saveChanges(workspace,before) {
     if(change.action==='delete')workspace.baseline.delete(change.id);
     else workspace.baseline.set(change.id,(change.version??0)+1);
   }
+}
+
+export async function manageStaffAccounts(body){
+ const {data,error}=await client.functions.invoke('hospitalops-accounts',{body});
+ if(error){let detail;try{detail=await error.context?.json()}catch{}throw Object.assign(new Error(detail?.error?.message||'Layanan akun staf belum aktif.'),{code:detail?.error?.code||'accounts_unavailable'});}
+ if(data?.error)throw new Error(data.error.message);return data;
 }
