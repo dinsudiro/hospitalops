@@ -8,7 +8,7 @@ async function connect(){
   request.onupgradeneeded=()=>request.result.createObjectStore('organizations');
   request.onsuccess=()=>{request.result.onversionchange=()=>request.result.close();resolve(request.result)};
   request.onerror=()=>reject(Error('Penyimpanan data pasien tidak dapat dibuka. Periksa izin penyimpanan situs.'));
-  request.onblocked=()=>reject(Error('Tutup tab HospitalOps lain lalu coba kembali.'));
+  request.onblocked=()=>reject(Error('Tutup tab runtut lain lalu coba kembali.'));
  });
 }
 async function transaction(orgId,mode,value){

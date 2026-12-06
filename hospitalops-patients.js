@@ -1,3 +1,4 @@
+import {info} from './runtut-ui.js?v=20261206-runtut1';
 import {compareSortValues} from './hospitalops-table-sort.js?v=20261121-sortcards1';
 import {patientRevenue,patientRevenueSource} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
 import {norm} from './hospitalops-import.js';
@@ -30,7 +31,7 @@ export function createPatients(ui){
  let sortColumn=5,sortDescending=true;
  const enriched=()=>ui.enrich(all());
  const extraColumns=()=>ui.customFields().filter(f=>f.scope!=='program'&&(!category||!f.category||f.category===category));
- const displayColumns=()=>[...companyColumns,'Tipe Penjamin','Kategori Sumber',...extraColumns().map(f=>f.label)];
+ const displayColumns=()=>[...companyColumns,'Tipe Penjamin','Kategori Sumber',...extraColumns().map(f=>f.label),'Pendapatan'];
  const all=()=>records('patient-buckets').flatMap(b=>b.rows||[]);
  function sync(){
   if(scope!==data()){scope=data();query='';category='';unit='';payor='';payerType='';labExam='';from='';to='';page=1;pending=null;sortColumn=5;sortDescending=true}
@@ -47,20 +48,20 @@ export function createPatients(ui){
    (ui.customFields().some(f=>f.id==='patient-lab-exam')?'<select id="patients-lab-exam" aria-label="'+esc(ui.customFields().find(f=>f.id==='patient-lab-exam').label)+'">'+choices(14,'Semua '+ui.customFields().find(f=>f.id==='patient-lab-exam').label)+'</select>':'')+
    '<label>Dari <input id="patients-from" aria-label="Tanggal masuk dari" type="date" value="'+esc(from)+'"></label>'+
    '<label>Sampai <input id="patients-to" aria-label="Tanggal masuk sampai" type="date" value="'+esc(to)+'"></label></div>';
-  return heading('Data Pasien','Unggah laporan Excel untuk memperbarui data pasien dan pendapatan.',button('Upload Excel','data-patients="upload"','content',true))+
-   (ui.demo?'<p class="sub">'+(ui.persistentDemo?'Data pasien tersimpan di browser ini per organisasi dan tetap ada setelah reload. Gunakan browser dan perangkat yang sama; menghapus data situs akan menghapus salinan lokal.':'Data upload berlaku di sesi tab ini. Muat ulang halaman untuk mengakhiri sesi data pasien.')+'</p>':'')+
+  return heading('Pasien','Unggah laporan Excel untuk memperbarui data pasien dan pendapatan.',button('Upload','data-patients="upload"','content',true))+
+   (ui.demo?info((ui.persistentDemo?'Data pasien tersimpan di browser ini per organisasi dan tetap ada setelah reload. Gunakan browser dan perangkat yang sama; menghapus data situs akan menghapus salinan lokal.':'Data upload berlaku di sesi tab ini. Muat ulang halaman untuk mengakhiri sesi data pasien.'),'Penyimpanan demo'):'')+
    panel('Tabel pasien','Klik nama pasien untuk melihat pendapatan, data perawatan, dan rekap kunjungan pascaranap.',filters+'<div id="patients-results">'+results()+'</div>');
  }
  function selected(){
   const text=query.toLowerCase();
   return enriched().filter(r=>(!category||r[7]===category)&&(!unit||r[8]===unit)&&(!payor||r[10]===payor)&&(!payerType||r[13]===payerType)&&(!labExam||r[14]===labExam)&&
    (!from||r[5]>=from)&&(!to||r[5]<=to)&&[r[1],r[2],r[4],r[9]].join(' ').toLowerCase().includes(text))
-   .sort((a,b)=>compareSortValues(sortColumn>=25?ui.readCustom(a,extraColumns()[sortColumn-25]):sortColumn===24?a[7]:a[sortColumn<23?companyView[sortColumn]:13],sortColumn>=25?ui.readCustom(b,extraColumns()[sortColumn-25]):sortColumn===24?b[7]:b[sortColumn<23?companyView[sortColumn]:13],sortDescending)||a[2].localeCompare(b[2]));
+   .sort((a,b)=>compareSortValues(sortColumn===displayColumns().length-1?patientRevenue(a):sortColumn>=25?ui.readCustom(a,extraColumns()[sortColumn-25]):sortColumn===24?a[7]:a[sortColumn<23?companyView[sortColumn]:13],sortColumn===displayColumns().length-1?patientRevenue(b):sortColumn>=25?ui.readCustom(b,extraColumns()[sortColumn-25]):sortColumn===24?b[7]:b[sortColumn<23?companyView[sortColumn]:13],sortDescending)||a[2].localeCompare(b[2]));
  }
  function cells(row,index,previewValues={}){
-  const view=[...companyView.map(i=>row[i]),row[13],row[7],...extraColumns().map(f=>ui.formatCustom(previewValues[f.id]??ui.readCustom(row,f)))];
-  return '<tr>'+view.map((v,i)=>'<td>'+(i===3?'<button type="button" class="rowbtn" data-patients="detail" data-patient-key="'+esc(key(row))+'">'+esc(v||'—')+'</button>':esc(i===0?row[0]||index+1:i===5||i===6?fmt(v):
-   [18,20,21].includes(i)?v===null||v===undefined?'—':money(v):v||'—'))+'</td>').join('')+'</tr>';
+  const view=[...companyView.map(i=>row[i]),row[13],row[7],...extraColumns().map(f=>ui.formatCustom(previewValues[f.id]??ui.readCustom(row,f))),patientRevenue(row)];
+  return '<tr>'+view.map((v,i)=>'<td'+([18,20,21].includes(i)||i===view.length-1?' class="rt-number"':'')+'>'+(i===3?'<button type="button" class="rowbtn" data-patients="detail" data-patient-key="'+esc(key(row))+'">'+esc(v||'—')+'</button>':esc(i===0?row[0]||index+1:i===5||i===6?fmt(v):
+   ([18,20,21].includes(i)||i===view.length-1)?v===null||v===undefined?'—':money(v):v||'—'))+'</td>').join('')+'</tr>';
  }
  function results(){
   const rows=selected(),pages=Math.max(1,Math.ceil(rows.length/size));page=Math.min(page,pages);
@@ -70,9 +71,9 @@ export function createPatients(ui){
   const missing=rows.filter(r=>r[13]==='Belum terpetakan').length;
   const noRevenue=rows.filter(r=>patientRevenue(r)===null).length;
   const insurance=rows.reduce((sum,r)=>sum+(patientRevenue(r)??0),0);
-  return '<p class="sub">'+rows.length.toLocaleString('id-ID')+' kunjungan · Pendapatan '+money(insurance)+' · Total Billing (data sumber) '+money(billing)+' · InaCBGs / e-Klaim '+money(claims)+'</p>'+
+  return '<p class="sub">'+rows.length.toLocaleString('id-ID')+' kunjungan · Pendapatan '+money(insurance)+'</p>'+
    (from&&to&&from>to?'<p role="alert">Tanggal sampai harus sama dengan atau setelah tanggal dari.</p>':'')+
-   '<p class="sub">Pendapatan memakai Total Asuransi jika terisi dan bukan 0; jika kosong atau 0 memakai Total Billing. '+rows.filter(r=>patientRevenueSource(r)==='Total Billing').length.toLocaleString('id-ID')+' kunjungan memakai Total Billing. Kedua kolom tidak dijumlahkan.</p>'+
+   info('Pendapatan memakai Total Asuransi jika terisi dan bukan 0; jika kosong atau 0 memakai Total Billing. '+rows.filter(r=>patientRevenueSource(r)==='Total Billing').length.toLocaleString('id-ID')+' kunjungan memakai Total Billing. Kedua kolom tidak dijumlahkan. Total Billing sumber: '+money(billing)+'; InaCBGs / e-Klaim: '+money(claims),'Info pendapatan')+
    (noRevenue?'<p class="sub">'+noRevenue.toLocaleString('id-ID')+' kunjungan belum memiliki nilai pendapatan dari Total Asuransi maupun Total Billing.</p>':'')+
    (missing?'<p class="sub">'+missing+' kunjungan belum terpetakan. Lengkapi nama penjamin di Ref Direktori.</p>':'')+
    table(displayColumns(),body||'<tr><td colspan="'+displayColumns().length+'">Belum ada data yang sesuai. Pilih Upload Excel untuk memuat laporan.</td></tr>')+

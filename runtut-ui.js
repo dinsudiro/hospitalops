@@ -1,0 +1,29 @@
+// Presentation-only enhancements. Storage, authorization and calculation contracts stay in their modules.
+export function info(text,label='Info'){return '<details class="rt-info"><summary aria-label="'+escapeText(label)+'">ⓘ</summary><div class="rt-popover">'+escapeText(text)+'</div></details>';}
+function escapeText(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+export function installRuntutUI(){
+ let scheduled=false,columnSelection=null;
+ const applyColumns=()=>{const table=document.querySelector('#patients-results>.tablewrap>table');if(!table)return;const headers=[...table.querySelectorAll('thead th')];if(!columnSelection)columnSelection=new Set([1,3,6,7,8,headers.length-1].map(i=>headers[i]?.textContent.trim()).filter(Boolean));for(const row of table.rows){if(row.cells.length!==headers.length)continue;[...row.cells].forEach((cell,i)=>{cell.hidden=!columnSelection.has(headers[i].textContent.trim());});}table.classList.add('rt-compact-table');const toolbar=document.querySelector('.rt-patient-toolbar');if(!toolbar||toolbar.querySelector('[data-rt-columns]'))return;const picker=document.createElement('details');picker.className='rt-filter-more';picker.dataset.rtColumns='true';const summary=document.createElement('summary');summary.textContent='Kolom';const body=document.createElement('div');body.className='rt-filter-body';for(const header of headers){const label=document.createElement('label');label.className='rt-column-option';const input=document.createElement('input');input.type='checkbox';input.dataset.rtColumn=header.textContent.trim();input.setAttribute('aria-label',input.dataset.rtColumn);input.checked=columnSelection.has(input.dataset.rtColumn);label.append(input,document.createTextNode(header.textContent.trim()));body.append(label);}picker.append(summary,body);toolbar.append(picker);};
+ const enhance=()=>{scheduled=false;
+  // Explanations remain accessible by keyboard and touch; essential validation/status stays visible.
+  document.querySelectorAll('.heading .sub,.panel-head .sub,.ws-note,.patient-clv small,.patient-profile label>.sub,#patient-journey>p.sub').forEach(node=>{
+   if(node.matches('[role=alert],[role=status]')||node.closest('.rt-info')||node.dataset.rtHelp||!node.textContent.trim())return;
+   const details=document.createElement('details');details.className='rt-info';
+   const summary=document.createElement('summary');summary.textContent='ⓘ';summary.setAttribute('aria-label','Info '+(node.closest('section,.heading')?.querySelector('h1,h2,h3')?.textContent||'perhitungan'));
+   const content=document.createElement('div');content.className='rt-popover';node.dataset.rtHelp='true';node.replaceWith(details);content.append(node);details.append(summary,content);
+  });
+  // Compact patient directory filters without removing any filter controls or their values.
+  const search=document.getElementById('patients-query'),filters=search?.closest('.filters');
+  if(filters&&!filters.dataset.rtFilters){filters.dataset.rtFilters='true';filters.classList.add('rt-patient-toolbar');const more=document.createElement('details');more.className='rt-filter-more';const title=document.createElement('summary');title.textContent='Filter';more.append(title);const body=document.createElement('div');body.className='rt-filter-body';[...filters.children].filter(el=>el!==search).forEach(el=>body.append(el));more.append(body);filters.append(more);}
+  applyColumns();
+  document.querySelectorAll('#patients-results .patients-summary,#patients-results .patient-stats').forEach(n=>n.classList.add('rt-summary'));
+ };
+ const schedule=()=>{if(!scheduled){scheduled=true;requestAnimationFrame(enhance);}};
+ const observer=new MutationObserver(schedule);observer.observe(document.body,{childList:true,subtree:true});enhance();
+ document.addEventListener('pointerover',event=>{if(event.pointerType!=='mouse')return;const d=event.target.closest('.rt-info');if(d&&!d.contains(event.relatedTarget)&&!d.open){d.dataset.rtHover='true';d.open=true;}});
+ document.addEventListener('pointerout',event=>{const d=event.target.closest('.rt-info');if(d&&!d.contains(event.relatedTarget)&&d.dataset.rtHover){delete d.dataset.rtHover;d.open=false;}});
+ document.addEventListener('change',event=>{if(!event.target.hasAttribute('data-rt-column'))return;const t=event.target;if(!t.checked&&columnSelection.size===1){t.checked=true;return;}t.checked?columnSelection.add(t.dataset.rtColumn):columnSelection.delete(t.dataset.rtColumn);applyColumns();});
+ document.addEventListener('click',event=>{const hover=event.target.closest('.rt-info[data-rt-hover]');if(hover&&event.target.closest('summary')){event.preventDefault();delete hover.dataset.rtHover;hover.open=true;}if(!event.target.closest('.rt-info'))document.querySelectorAll('.rt-info[open]').forEach(d=>d.open=false);const button=event.target.closest('[data-profile-tab]');if(!button)return;const profile=button.closest('.patient-profile');profile?.querySelectorAll('[data-profile-tab]').forEach(b=>{const active=b===button;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;});profile?.querySelectorAll('[data-profile-panel]').forEach(p=>p.hidden=p.dataset.profilePanel!==button.dataset.profileTab);});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape')document.querySelectorAll('.rt-info[open]').forEach(d=>d.open=false);const tab=event.target.closest?.('[data-profile-tab]');if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;const buttons=[...tab.parentElement.querySelectorAll('[data-profile-tab]')],i=buttons.indexOf(tab),next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(i+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;event.preventDefault();buttons[next].click();buttons[next].focus();});
+ return ()=>observer.disconnect();
+}

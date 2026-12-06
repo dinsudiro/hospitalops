@@ -1,3 +1,4 @@
+import {installRuntutUI} from './runtut-ui.js?v=20261206-runtut1';
 import {createAccountsUI} from './hospitalops-accounts.js?v=20261206-managed1';
 import {validateAuthForm,authErrorMessage,authCallbackIssue,cleanAuthUrl} from './hospitalops-auth.js?v=20261206-managed1';
 import {installTableSorting} from './hospitalops-table-sort.js?v=20261121-sortcards1';
@@ -5,13 +6,13 @@ import {createDispositions} from './hospitalops-dispositions.js?v=20261121-sortc
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261202-revenuezero1';
 import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261202-revenuezero1';
 import {createDirectory} from './hospitalops-directory.js?v=20261126-labfix1';
-import {createWorkspace} from './hospitalops-workspace.js?v=20261206-workspace1';
+import {createWorkspace} from './hospitalops-workspace.js?v=20261206-runtut1';
 import {createTeam} from './hospitalops-team.js?v=20261206-workspace1';
 import {createTargets} from './hospitalops-targets.js?v=20261206-careclass1';
 import {createVisuals} from './hospitalops-visuals.js?v=20261205-bi1';
-import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-pic2';
-import {createPatients} from './hospitalops-patients.js?v=20261202-revenuezero1';
-import { createOperations } from './hospitalops-operations.js?v=20261122-pks-table1';
+import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-runtut1';
+import {createPatients} from './hospitalops-patients.js?v=20261206-runtut1';
+import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
@@ -24,7 +25,7 @@ plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6
 function icon(name){return '<svg class="icon icon-'+name+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(drawings[name]||drawings.content)+'</svg>'}
 const previewRole='Manager';
 const modules=[
-['overview','Ringkasan','home','Ruang kerja'],['my-workspace','My Workspace','people','Ruang kerja'],['workspace-team','Workspace Team','sales','Ruang kerja'],['import-doc','Impor Dokumen','content','Ruang kerja'],['pks','PKS / MoU','content','Sales & Relasi'],['dispositions','Surat Disposisi','content','Sales & Relasi'],['calendar','Kalender Terpadu','calendar','Ruang kerja'],['tasks','Delegasi Tugas','tasks','Ruang kerja'],
+['overview','Ringkasan','home','Ruang kerja'],['my-workspace','Workspace','people','Ruang kerja'],['workspace-team','Workspace Team','sales','Ruang kerja'],['import-doc','Impor Dokumen','content','Ruang kerja'],['pks','PKS / MoU','content','Sales & Relasi'],['dispositions','Surat Disposisi','content','Sales & Relasi'],['calendar','Kalender Terpadu','calendar','Ruang kerja'],['tasks','Delegasi Tugas','tasks','Ruang kerja'],
 ['partners','Mitra B2B','people','Sales & Relasi'],['pipeline','Pipeline Sales B2B','sales','Sales & Relasi',[4,7]],['referrals','Rujukan Mitra','people','Sales & Relasi',[4,7]],['canvass','Canvassing','pin','Sales & Relasi',[4]],['visits','Laporan Visit','content','Sales & Relasi',[4,7]],
 ['digital','Digital Marketing','digital','Digital Marketing',[1,6]],['leads','Leads Tracking','people','Digital Marketing',[1,6]],['spend','Kontrol Ads Spend','money','Digital Marketing',[1,6]],['conv','Konversi Ads','sales','Digital Marketing',[1,6]],['social','Planner Media Sosial','calendar','Digital Marketing',[1,2,5,6]],['articles','Planner Artikel Website','content','Digital Marketing',[1,2,6]],['promo','Jadwal Campaign Promo','digital','Digital Marketing',[1,2,4,6,7]],['video','Planner Produksi Video','video','Digital Marketing',[1,2,5,6]],
 ['events','Event Activation','calendar','Program & layanan',[3,4,5,6,7]],['pkrs','Planner Promkes','heart','Program & layanan',[3,5,6]],['mcu','Jadwal MCU Onsite','brand','Program & layanan',[4,7]],['accounts','Kelola Akun Staf','people','Organisasi'],['directory','Ref Direktori','content','Organisasi'],['lab-tariffs','Tarif Lab B2B','money','Organisasi'],['patients','Data Pasien','people','Pelaporan & analisis',[4]],['targets','Monitoring Target','sales','Pelaporan & analisis'],['visuals','Visualisasi Data','sales','Pelaporan & analisis'],['report','Pelaporan','content','Pelaporan & analisis',[1,3,4,6,7]],['analysis','Analisis Kinerja','sales','Pelaporan & analisis',[1,6,7]],['patient-fields','Pengaturan Field & Formulir','settings','Organisasi'],['settings','Pengaturan Modul','settings','Organisasi',[]]
@@ -70,7 +71,7 @@ function nav(id){return 'data-nav="'+esc(id)+'"'}
 function render(){
   const visible=[...modules,...data().custom].filter(allowed).filter(m=>canAdmin()||m[0]==='my-workspace');
   const groups=[...new Set(visible.map(m=>m[3]))];
-  document.querySelector('#sidebar').innerHTML='<div class="brand"><span class="logo">'+icon('brand')+'</span><div>HospitalOps<small>Sales & Marketing</small></div></div><button class="org" data-action="org"><span class="orgmark">'+initials(org().name)+'</span><span>'+esc(org().name)+'<small>Organisasi</small></span>'+icon('chev')+'</button><nav>'+groups.map(g=>'<span class="navlabel">'+esc(g.toUpperCase())+'</span>'+visible.filter(m=>m[3]===g).map(m=>'<button class="navbtn '+(page===m[0]?'active':'')+'" '+nav(m[0])+(page===m[0]?' aria-current="page"':'')+'>'+icon(m[2])+esc(m[1])+'</button>').join('')).join('')+(!canAdmin()?'<button class="navbtn" data-action="org">Akun &amp; Organisasi</button>':'')+'</nav><footer><div class="person"><span class="avatar" aria-hidden="true">'+initials(accountName())+'</span><span>'+esc(accountName())+'<small>'+esc(accountRole())+'</small></span></div></footer>';
+  document.querySelector('#sidebar').innerHTML='<div class="brand"><span class="logo"><img src="./runtut.svg" alt=""></span><div>runtut</div></div><button class="org" data-action="org"><span class="orgmark">'+initials(org().name)+'</span><span>'+esc(org().name)+'<small>Organisasi</small></span>'+icon('chev')+'</button><nav>'+groups.map(g=>'<span class="navlabel">'+esc(g.toUpperCase())+'</span>'+visible.filter(m=>m[3]===g).map(m=>'<button class="navbtn '+(page===m[0]?'active':'')+'" '+nav(m[0])+(page===m[0]?' aria-current="page"':'')+'>'+icon(m[2])+esc(m[1])+'</button>').join('')).join('')+(!canAdmin()?'<button class="navbtn" data-action="org">Akun &amp; Organisasi</button>':'')+'</nav><footer><div class="person"><span class="avatar" aria-hidden="true">'+initials(accountName())+'</span><span>'+esc(accountName())+'<small>'+esc(accountRole())+'</small></span></div></footer>';
   document.querySelector('#topbar').innerHTML='<button class="iconbtn mobile" data-action="menu" aria-label="Buka menu">'+icon('menu')+'</button><div class="bread"><span>'+esc(org().name)+'</span><span>/</span><strong>'+esc(mod(page)[1])+'</strong></div><div class="tools"><span class="badge"><i class="dot"></i> Supabase</span><button class="iconbtn" data-action="notifications" aria-label="Pengaturan notifikasi">'+icon('bell')+'</button></div>';
   const content=document.querySelector('#content');
   const views={accounts:accountAdmin.view,overview,'my-workspace':workspace.view,'workspace-team':team.view,patients:patientData.view,directory:()=>directory.view()+patientFields.sourcesPanel(),'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
@@ -365,7 +366,7 @@ const shell=document.querySelector('.shell');
 function accountView(mode){
   if(mode==='register'){mode='login';accountMessage='Akun staf didaftarkan oleh Administrator atau Manager RS.';}
   authMode=mode;shell.hidden=true;gate.hidden=false;
-  const brand='<div class="auth-brand">'+icon('brand')+'<strong>HospitalOps</strong></div>';
+  const brand='<div class="auth-brand">'+'<img src="./runtut.svg" alt="">'+'<strong>runtut</strong></div>';
   const status='<p id="accountMessage" class="auth-message" role="status">'+esc(accountMessage)+'</p><p id="accountError" role="alert"></p>';
   if(mode==='loading'){gate.innerHTML=brand+'<h1>Memuat akun</h1><p role="status">Memeriksa sesi masuk…</p>';return;}
   if(mode==='workspaces'){
@@ -378,14 +379,14 @@ function accountView(mode){
   if(mode==='recovery'||mode==='setup'){
     gate.innerHTML=brand+'<h1>'+(mode==='setup'?'Buat password pribadi':'Buat kata sandi baru')+'</h1><p class="sub">'+esc(currentUser?.email||'')+'</p><form class="form" data-form="'+(mode==='setup'?'setup-password':'recovery')+'">'+label('Kata sandi baru',input('password','','password','required minlength="8" autocomplete="new-password"'))+label('Ulangi kata sandi baru',input('confirmPassword','','password','required minlength="8" autocomplete="new-password"'))+status+'<button type="submit" class="btn primary">Simpan kata sandi baru</button></form><p class="sub">Minimal 8 karakter. Setelah berhasil, masuk kembali menggunakan kata sandi baru.</p>';return;
   }
-  const isRegister=mode==='register',isReset=mode==='password',isResend=mode==='resend',title=isRegister?'Buat akun staf':isReset?'Lupa kata sandi':isResend?'Verifikasi email':'Masuk ke HospitalOps';
+  const isRegister=mode==='register',isReset=mode==='password',isResend=mode==='resend',title=isRegister?'Buat akun staf':isReset?'Lupa kata sandi':isResend?'Verifikasi email':'Masuk ke runtut';
   const intro=isRegister?'Gunakan email pribadi atau email kerja yang dapat Anda akses. Akun dapat ditautkan ke organisasi oleh pemilik RS.':isReset?'Kami akan mengirim tautan untuk membuat kata sandi baru.':isResend?'Kirim ulang tautan verifikasi, lalu buka tautannya pada browser yang sama.':'Akun staf didaftarkan oleh Administrator atau Manager rumah sakit.';
   const fields=(isRegister?label('Nama lengkap',input('name','','text','required maxlength="100" autocomplete="name"')):'')+label('Email',input('email',accountEmail||currentUser?.email||'','email','required autocomplete="email" inputmode="email"'))+
     (isReset||isResend?'':label('Kata sandi',input('password','','password','required '+(isRegister?'minlength="8" ':'')+'autocomplete="'+(isRegister?'new-password':'current-password')+'"')))+
     (isRegister?label('Ulangi kata sandi',input('confirmPassword','','password','required minlength="8" autocomplete="new-password"'))+'<p class="sub">Minimal 8 karakter.</p>':'');
-  gate.innerHTML=brand+'<h1>'+title+'</h1><p class="sub">'+intro+'</p><form class="form" data-form="'+mode+'">'+fields+status+'<button type="submit" class="btn primary">'+(isReset?'Kirim tautan pemulihan':isResend?'Kirim ulang verifikasi':isRegister?'Daftar akun':'Masuk')+'</button></form><div class="actions">'+(mode==='login'?button('Lupa kata sandi','data-account="password"'):button('Kembali ke login','data-account="login"'))+'</div><p class="auth-demo-link"><a href="./demo.html">Jelajahi demo HospitalOps</a></p>';
+  gate.innerHTML=brand+'<h1>'+title+'</h1><p class="sub">'+intro+'</p><form class="form" data-form="'+mode+'">'+fields+status+'<button type="submit" class="btn primary">'+(isReset?'Kirim tautan pemulihan':isResend?'Kirim ulang verifikasi':isRegister?'Daftar akun':'Masuk')+'</button></form><div class="actions">'+(mode==='login'?button('Lupa kata sandi','data-account="password"'):button('Kembali ke login','data-account="login"'))+'</div><p class="auth-demo-link"><a href="./demo.html">Jelajahi demo runtut</a></p>';
 }
-function cloudError(error){const message=authErrorMessage(error),target=modal.open?modal.querySelector('#cloudError'):gate.querySelector('#accountError');if(target&&(!gate.hidden||modal.open)){target.textContent=message;return;}if(shell.hidden){gate.innerHTML='<h1>HospitalOps</h1><p role="alert">'+esc(message)+'</p>'+button('Coba lagi','data-account="retry"')+button('Kembali ke login','data-account="login"');}else toast(message);}
+function cloudError(error){const message=authErrorMessage(error),target=modal.open?modal.querySelector('#cloudError'):gate.querySelector('#accountError');if(target&&(!gate.hidden||modal.open)){target.textContent=message;return;}if(shell.hidden){gate.innerHTML='<h1>runtut</h1><p role="alert">'+esc(message)+'</p>'+button('Coba lagi','data-account="retry"')+button('Kembali ke login','data-account="login"');}else toast(message);}
 function clearWorkspace(){document.body.dataset.access='';state={org:null,orgs:[],workspace:null};modal.close();for(const id of ['sidebar','topbar','content'])document.getElementById(id).replaceChildren();}
 async function openOrganization(id){
   const user=currentUser;
@@ -649,3 +650,5 @@ if(startupAuthIssue)history.replaceState(null,'',cleanAuthUrl(location.href));
 watchUser(refreshAccount,cloudError,user=>{currentUser=user;clearWorkspace();accountView('recovery');});
 
 document.addEventListener('keydown',e=>{const b=e.target.closest?.('[role="tab"][data-workspace="tab"]');if(!b||!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;const tabs=[...b.parentElement.querySelectorAll('[role="tab"]')],i=tabs.indexOf(b),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;e.preventDefault();workspace.click(tabs[next].dataset);});
+
+installRuntutUI();

@@ -47,7 +47,7 @@ export async function extractDocumentText(file){
   return lines.join('\n').slice(0,200000);
  }finally{await loader.destroy()}
 }
-async function documentDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open('hospitalops-document-files',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();resolve(r.result)};r.onerror=()=>reject(Error('Penyimpanan dokumen tidak tersedia di browser ini.'));r.onblocked=()=>reject(Error('Tutup tab HospitalOps lain lalu coba kembali.'))})}
+async function documentDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open('hospitalops-document-files',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();resolve(r.result)};r.onerror=()=>reject(Error('Penyimpanan dokumen tidak tersedia di browser ini.'));r.onblocked=()=>reject(Error('Tutup tab runtut lain lalu coba kembali.'))})}
 export async function storeDocument(scope,file,id){
  if(!scope)throw Error('Organisasi belum dipilih.');const db=await documentDB();
  try{await new Promise((resolve,reject)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').put(file,scope+':'+id);tx.oncomplete=resolve;tx.onabort=()=>reject(Error('Berkas gagal disimpan. Periksa ruang penyimpanan browser.'))})}finally{db.close()}

@@ -1,4 +1,4 @@
-import {createDocumentUpload} from './hospitalops-documents.js?v=20261121-docflow1';
+import {createDocumentUpload} from './hospitalops-documents.js?v=20261206-runtut1';
 import {fieldsFor,guess,parseDate,prepareRows,readDocument} from './hospitalops-import.js';
 
 import {partnerTypes,referralTypes} from './hospitalops-b2b.js';
@@ -119,7 +119,7 @@ export function createOperations(ui) {
  }
  function importView() {
   return heading('Impor Dokumen','Baca dokumen, cocokkan kolom, lalu periksa hasil sebelum menyimpan.')+
-   panel('Modul tujuan','Pilih modul agar hasil impor mengikuti kolom HospitalOps.',
+   panel('Modul tujuan','Pilih modul agar hasil impor mengikuti kolom runtut.',
     '<div class="actions">'+menu().map(id=>button(mod(id)[1],'data-ops="import" data-ops-id="'+esc(id)+'"','content')).join('')+'</div>');
  }
  function importDialog(id) {

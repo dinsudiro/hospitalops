@@ -2,7 +2,10 @@
 <html lang="id">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HospitalOps</title>
+<title>runtut | Operasional &amp; Pertumbuhan Healthcare</title>
+<link rel="icon" type="image/svg+xml" href="./runtut.svg">
+<meta name="theme-color" content="#087960">
+<meta name="description" content="runtut menyatukan data pasien, sales, marketing, dan operasional rumah sakit untuk memantau akuisisi, konversi, dan retensi pasien.">
 <style>
 :root {
   color-scheme: light;
@@ -201,19 +204,20 @@ dialog::backdrop { background: #12382d75; }
 <link rel="stylesheet" href="./hospitalops-workspace.css?v=20261206-workspace1">
 <link rel="stylesheet" href="./hospitalops-team.css?v=20261206-pic2">
 <link rel="stylesheet" href="./hospitalops-auth.css?v=20261206-managed1">
+<link rel="stylesheet" href="./runtut-ui.css?v=20261206-runtut1">
 </head>
 <body>
-<section id="account" class="account card" aria-label="Akses HospitalOps"><h1>HospitalOps</h1><p role="status">Memuat Supabase…</p></section>
+<section id="account" class="account card" aria-label="Akses runtut"><h1>runtut</h1><p role="status">Memuat Supabase…</p></section>
 <div class="shell" hidden>
 <aside class="sidebar" id="sidebar" aria-label="Navigasi utama"></aside>
 <div class="main"><header class="topbar" id="topbar"></header><main class="content" id="content"></main></div>
 </div>
 <dialog id="modal" aria-labelledby="modal-title"></dialog><div id="toast" class="toast" role="status" hidden></div>
 <script type="module">
-  import('./supabase-app.js?v=20261206-workspace1').catch(() => {
+  import('./supabase-app.js?v=20261206-runtut1').catch(() => {
     const gate=document.querySelector('#account');gate.hidden=false;
     document.querySelector('.shell').hidden=true;
-    gate.innerHTML='<h1>HospitalOps</h1><p role="alert">Halaman login belum dapat dimuat. Periksa koneksi lalu muat ulang halaman.</p><a class="btn" href="./index.html">Muat ulang login</a> <a class="btn" href="./demo.html">Buka demo</a>';
+    gate.innerHTML='<h1>runtut</h1><p role="alert">Halaman login belum dapat dimuat. Periksa koneksi lalu muat ulang halaman.</p><a class="btn" href="./index.html">Muat ulang login</a> <a class="btn" href="./demo.html">Buka demo</a>';
   });
 </script>
 </body></html>
