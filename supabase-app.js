@@ -1,3 +1,4 @@
+import {validateAuthForm,authErrorMessage,authCallbackIssue,cleanAuthUrl} from './hospitalops-auth.js?v=20261206-auth1';
 import {installTableSorting} from './hospitalops-table-sort.js?v=20261121-sortcards1';
 import {createDispositions} from './hospitalops-dispositions.js?v=20261121-sortcards1';
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261202-revenuezero1';
@@ -11,9 +12,9 @@ import {createPatients} from './hospitalops-patients.js?v=20261202-revenuezero1'
 import { createOperations } from './hospitalops-operations.js?v=20261122-pks-table1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
- watchUser, login, register, logout, resetPassword, updatePassword, listOrganizations,
+ watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
  createOrganization, joinOrganization, grantManager, loadOrganization, saveChanges
-} from './supabase-client.js';
+} from './supabase-client.js?v=20261206-auth1';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -65,7 +66,7 @@ function nav(id){return 'data-nav="'+esc(id)+'"'}
 function render(){
   const visible=[...modules,...data().custom].filter(allowed);
   const groups=[...new Set(visible.map(m=>m[3]))];
-  document.querySelector('#sidebar').innerHTML='<div class="brand"><span class="logo">'+icon('brand')+'</span><div>HospitalOps<small>Sales & Marketing</small></div></div><button class="org" data-action="org"><span class="orgmark">'+initials(org().name)+'</span><span>'+esc(org().name)+'<small>Organisasi</small></span>'+icon('chev')+'</button><nav>'+groups.map(g=>'<span class="navlabel">'+esc(g.toUpperCase())+'</span>'+visible.filter(m=>m[3]===g).map(m=>'<button class="navbtn '+(page===m[0]?'active':'')+'" '+nav(m[0])+(page===m[0]?' aria-current="page"':'')+'>'+icon(m[2])+esc(m[1])+'</button>').join('')).join('')+'</nav><footer><div class="person"><span class="avatar" aria-hidden="true">'+initials(previewRole)+'</span><span>'+esc(previewRole)+'<small>Peran akun</small></span></div></footer>';
+  document.querySelector('#sidebar').innerHTML='<div class="brand"><span class="logo">'+icon('brand')+'</span><div>HospitalOps<small>Sales & Marketing</small></div></div><button class="org" data-action="org"><span class="orgmark">'+initials(org().name)+'</span><span>'+esc(org().name)+'<small>Organisasi</small></span>'+icon('chev')+'</button><nav>'+groups.map(g=>'<span class="navlabel">'+esc(g.toUpperCase())+'</span>'+visible.filter(m=>m[3]===g).map(m=>'<button class="navbtn '+(page===m[0]?'active':'')+'" '+nav(m[0])+(page===m[0]?' aria-current="page"':'')+'>'+icon(m[2])+esc(m[1])+'</button>').join('')).join('')+'</nav><footer><div class="person"><span class="avatar" aria-hidden="true">'+initials(accountName())+'</span><span>'+esc(accountName())+'<small>'+esc(accountRole())+'</small></span></div></footer>';
   document.querySelector('#topbar').innerHTML='<button class="iconbtn mobile" data-action="menu" aria-label="Buka menu">'+icon('menu')+'</button><div class="bread"><span>'+esc(org().name)+'</span><span>/</span><strong>'+esc(mod(page)[1])+'</strong></div><div class="tools"><span class="badge"><i class="dot"></i> Supabase</span><button class="iconbtn" data-action="notifications" aria-label="Pengaturan notifikasi">'+icon('bell')+'</button></div>';
   const content=document.querySelector('#content');
   const views={overview,'my-workspace':team.myView,'workspace-team':team.view,patients:patientData.view,directory:()=>directory.view()+patientFields.sourcesPanel(),'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
@@ -347,58 +348,36 @@ function action(name){
 }
 function reset(){leadState={month:fixedDate.slice(0,7),campaign:'',view:'active'};period='Bulanan';chartType='out';calendarMonth=currentDate().slice(0,7);campaignFilter='';goto('overview')}
 function unique(){return Date.now().toString(36)+Math.random().toString(36).slice(2,9)}
-let currentUser, working=false;
+let startupAuthIssue=authCallbackIssue(location.href);
+let currentUser, working=false,authMode='loading',accountEmail='',accountMessage='',emailReadyAt=0;
+const accountName=()=>currentUser?.user_metadata?.full_name||currentUser?.email||'Pengguna';
+const accountRole=()=>({owner:'Pemilik organisasi',manager:'Manager',director:'Direktur',staff:'Staf'})[state.workspace?.role]||'Anggota';
 const gate=document.querySelector('#account');
 const shell=document.querySelector('.shell');
 function accountView(mode){
-  shell.hidden=true;
-  gate.hidden=false;
-  const email=label('Email',input('email',currentUser?.email,'email','required autocomplete="email"'));
-  if(mode==='loading'){gate.innerHTML='<h1>HospitalOps</h1><p role="status">Memuat workspace…</p>';return}
+  authMode=mode;shell.hidden=true;gate.hidden=false;
+  const brand='<div class="auth-brand">'+icon('brand')+'<strong>HospitalOps</strong></div>';
+  const status='<p id="accountMessage" class="auth-message" role="status">'+esc(accountMessage)+'</p><p id="accountError" role="alert"></p>';
+  if(mode==='loading'){gate.innerHTML=brand+'<h1>Memuat akun</h1><p role="status">Memeriksa sesi masuk…</p>';return;}
   if(mode==='workspaces'){
     const entries=state.orgs.map(o=>button(o.name,'data-open-org="'+esc(o.id)+'"','brand')).join('');
-    gate.innerHTML='<h1>Pilih organisasi</h1><p class="sub">'+esc(currentUser.email)+'</p>'+
-      '<div class="actions">'+entries+button('Buat organisasi','data-account="create"','plus',true)+
-      button('Akses organisasi tim','data-account="join"')+button('Keluar','data-account="logout"')+'</div>'+
-      '<p class="sub">UID akun <code>'+esc(currentUser.uid)+'</code></p><p id="accountError" role="alert"></p>';
-    return;
+    gate.innerHTML=brand+'<h1>Organisasi saya</h1><p class="sub">'+esc(accountName())+'<br>'+esc(currentUser.email)+'</p>'+status+
+      (state.orgs.length?'<p>Pilih rumah sakit untuk membuka ruang kerja.</p>':'<p>Belum ada organisasi yang terhubung dengan akun ini. Untuk bergabung dengan RS yang sudah ada, berikan ID akun di bawah kepada pemilik organisasi.</p>')+
+      '<div class="auth-organizations">'+entries+'</div><div class="actions">'+button('Buat organisasi RS','data-account="create"','plus',true)+button('Akses organisasi tim','data-account="join"')+'</div>'+
+      '<details><summary>ID akun untuk akses organisasi</summary><p><code class="auth-uid">'+esc(currentUser.uid)+'</code></p>'+button('Salin ID akun','data-account="copy-uid"')+'<p class="sub">Mendaftar akun belum memberikan akses ke data RS. Pemilik organisasi menentukan aksesnya.</p></details>'+button('Keluar dari akun','data-account="logout"');return;
   }
   if(mode==='recovery'){
-    gate.innerHTML='<h1>Kata sandi baru</h1>'+form('recovery',label('Kata sandi baru',input('password','','password','required minlength="6" autocomplete="new-password"')),'Perbarui kata sandi')+'<p id="accountError" role="alert"></p>';
-    return;
+    gate.innerHTML=brand+'<h1>Buat kata sandi baru</h1><p class="sub">'+esc(currentUser?.email||'')+'</p><form class="form" data-form="recovery">'+label('Kata sandi baru',input('password','','password','required minlength="8" autocomplete="new-password"'))+label('Ulangi kata sandi baru',input('confirmPassword','','password','required minlength="8" autocomplete="new-password"'))+status+'<button type="submit" class="btn primary">Simpan kata sandi baru</button></form><p class="sub">Minimal 8 karakter. Setelah berhasil, masuk kembali menggunakan kata sandi baru.</p>';return;
   }
-  const registerMode=mode==='register';
-  const resetMode=mode==='password';
-  const password=resetMode?'':label('Kata sandi',input('password','','password',
-    'required minlength="6" autocomplete="'+(registerMode?'new-password':'current-password')+'"'));
-  const title=registerMode?'Daftar akun':resetMode?'Reset kata sandi':'Masuk ke HospitalOps';
-  gate.innerHTML='<h1>'+title+'</h1><p class="sub">Ruang kerja sales dan marketing rumah sakit.</p>'+
-    '<form class="form" data-form="'+mode+'">'+email+password+
-    '<p id="accountError" role="alert"></p><button class="btn primary">'+title+'</button></form>'+
-    '<div class="actions">'+(mode==='login'?button('Daftar akun','data-account="register"')+
-    button('Lupa kata sandi','data-account="password"'):button('Kembali ke login','data-account="login"'))+'</div>'+
-    (mode==='login'?'<p class="sub">Masuk dengan akun Supabase. <a href="./firebase-legacy.html">Buka workspace Firebase lama</a> · <a href="./demo.html">Demo</a></p>':'');
+  const isRegister=mode==='register',isReset=mode==='password',isResend=mode==='resend',title=isRegister?'Buat akun staf':isReset?'Lupa kata sandi':isResend?'Verifikasi email':'Masuk ke HospitalOps';
+  const intro=isRegister?'Gunakan email pribadi atau email kerja yang dapat Anda akses. Akun dapat ditautkan ke organisasi oleh pemilik RS.':isReset?'Kami akan mengirim tautan untuk membuat kata sandi baru.':isResend?'Kirim ulang tautan verifikasi, lalu buka tautannya pada browser yang sama.':'Masuk ke ruang kerja rumah sakit Anda.';
+  const fields=(isRegister?label('Nama lengkap',input('name','','text','required maxlength="100" autocomplete="name"')):'')+label('Email',input('email',accountEmail||currentUser?.email||'','email','required autocomplete="email" inputmode="email"'))+
+    (isReset||isResend?'':label('Kata sandi',input('password','','password','required '+(isRegister?'minlength="8" ':'')+'autocomplete="'+(isRegister?'new-password':'current-password')+'"')))+
+    (isRegister?label('Ulangi kata sandi',input('confirmPassword','','password','required minlength="8" autocomplete="new-password"'))+'<p class="sub">Minimal 8 karakter.</p>':'');
+  gate.innerHTML=brand+'<h1>'+title+'</h1><p class="sub">'+intro+'</p><form class="form" data-form="'+mode+'">'+fields+status+'<button type="submit" class="btn primary">'+(isReset?'Kirim tautan pemulihan':isResend?'Kirim ulang verifikasi':isRegister?'Daftar akun':'Masuk')+'</button></form><div class="actions">'+(mode==='login'?button('Buat akun','data-account="register"')+button('Lupa kata sandi','data-account="password"')+button('Kirim ulang verifikasi','data-account="resend"'):button('Kembali ke login','data-account="login"'))+'</div><p class="auth-demo-link"><a href="./demo.html">Jelajahi demo HospitalOps</a></p>';
 }
-function cloudError(err){
-  const translations={
-    'invalid_credentials':'Email atau kata sandi tidak cocok.',
-    'user_already_exists':'Email sudah terdaftar. Silakan masuk.',
-    'weak_password':'Gunakan minimal enam karakter untuk kata sandi.',
-    'auth/network-request-failed':'Koneksi ke Supabase gagal. Coba lagi.',
-    '42501':'Akses Supabase ditolak. Periksa keanggotaan organisasi dan aturan akses.',
-    'unavailable':'Supabase tidak dapat dijangkau. Coba lagi saat online.',
-    'email_not_confirmed':'Konfirmasikan email Anda sebelum masuk.',
-    'signup_disabled':'Pendaftaran ditutup oleh pengaturan Supabase. Hubungi admin.' ,
-    'hospitalops/conflict':err.message
-  };
-  const message=translations[err.code]||(!err.code?err.message:'Operasi Supabase gagal ('+err.code+').');
-  const target=modal.open?modal.querySelector('#cloudError'):gate.querySelector('#accountError');
-  if(target&&(!gate.hidden||modal.open)){target.textContent=message;return}
-  if(shell.hidden){
-    gate.innerHTML='<h1>HospitalOps</h1><p role="alert">'+esc(message)+'</p>'+
-      button('Coba lagi','data-account="retry"')+button('Keluar','data-account="logout"');
-  }else toast(message);
-}
+function cloudError(error){const message=authErrorMessage(error),target=modal.open?modal.querySelector('#cloudError'):gate.querySelector('#accountError');if(target&&(!gate.hidden||modal.open)){target.textContent=message;return;}if(shell.hidden){gate.innerHTML='<h1>HospitalOps</h1><p role="alert">'+esc(message)+'</p>'+button('Coba lagi','data-account="retry"')+button('Kembali ke login','data-account="login"');}else toast(message);}
+function clearWorkspace(){state={org:null,orgs:[],workspace:null};modal.close();for(const id of ['sidebar','topbar','content'])document.getElementById(id).replaceChildren();}
 async function openOrganization(id){
   const user=currentUser;
   const loaded=await loadOrganization(id,user.uid);
@@ -412,10 +391,10 @@ async function openOrganization(id){
 }
 async function refreshAccount(user){
   currentUser=user;
-  state={org:null,orgs:[],workspace:null};
-  modal.close();
+  clearWorkspace();
+  if(!user&&authMode==='recovery')accountMessage='Sesi pemulihan berakhir. Silakan masuk atau minta tautan baru.';
   accountView(user?'loading':'login');
-  if(!user)return;
+  if(!user){if(startupAuthIssue){cloudError(startupAuthIssue);startupAuthIssue=null;}return;}
   try{
     const organizations=await listOrganizations(user.uid);
     if(currentUser!==user)return;
@@ -425,6 +404,9 @@ async function refreshAccount(user){
 }
 function accountAction(action){
   if(action==='logout')return logout();
+  if(action==='copy-uid'){return navigator.clipboard.writeText(currentUser.uid).then(()=>toast('ID akun tersalin.'),()=>toast('Salin ID akun yang ditampilkan secara manual.'));}
+  if(action==='link-pic'){if(!['owner','manager','director'].includes(state.workspace?.role))return;modal.close();goto('workspace-team');team.click({team:'tab',teamId:'members'});return;}
+  if(['login','register','password','resend'].includes(action)){accountEmail=gate.querySelector('[name="email"]')?.value||accountEmail;accountMessage='';accountView(action);return;}
   if(action==='retry')return refreshAccount(currentUser);
   if(action==='create'){
     show('Buat organisasi',form('create-org',label('Nama organisasi / rumah sakit',input('name','','text','required maxlength="60"')),'Buat organisasi'));
@@ -438,29 +420,26 @@ function accountAction(action){
   accountView(action);
 }
 function workspaceSettings(){
-  const org=state.workspace;
-  const invite=org.role==='owner'?form('grant-manager',label('UID akun anggota',input('uid','','text','required pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"')),'Tambahkan Manager'):'';
-  show('Organisasi', '<p><strong>'+esc(org.name)+'</strong></p><p class="sub">ID organisasi <code>'+esc(org.id)+'</code></p>'+
-    '<p class="sub">UID akun <code>'+esc(currentUser.uid)+'</code></p>'+
-    '<div class="actions">'+button('Pindah organisasi','data-account="choose"')+button('Keluar','data-account="logout"')+'</div>'+
-    invite);
+  const org=state.workspace,linkedPic=team.staff().find(p=>p.userId===currentUser.uid&&!p.synthetic);
+  const invite=org.role==='owner'?'<h3>Tambah akses Manager</h3><p class="sub">Akun harus sudah terdaftar. Akses ini memberi kewenangan Manager pada organisasi ini.</p>'+form('grant-manager',label('UID akun Manager',input('uid','','text','required pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"')),'Tambahkan Manager'):'';
+  show('Akun & Organisasi','<h3>'+esc(accountName())+'</h3><p>'+esc(currentUser.email)+'<br>Peran: '+esc(accountRole())+'</p><p>Profil PIC: <strong>'+esc(linkedPic?.name||'Belum ditautkan')+'</strong></p><p class="sub">ID akun <code class="auth-uid">'+esc(currentUser.uid)+'</code></p><div class="actions">'+button('Salin ID akun','data-account="copy-uid"')+(['owner','manager','director'].includes(org.role)&&allowed(mod('workspace-team'))?button('Kelola penautan PIC','data-account="link-pic"'):'')+'</div><p class="sub">Penautan PIC memakai ID akun. Nama yang sama tidak otomatis memberi akses atau memindahkan kontribusi.</p><hr><p><strong>'+esc(org.name)+'</strong></p><p class="sub">ID organisasi <code>'+esc(org.id)+'</code></p><div class="actions">'+button('Pindah organisasi','data-account="choose"')+button('Keluar dari akun','data-account="logout"')+'</div>'+invite);
 }
 async function handleAccount(form,values){
   const kind=form.dataset.form;
-  if(kind==='login')await login(values.email.trim(),values.password);
-  if(kind==='register'){
-    const result=await register(values.email.trim(),values.password);
-    if(!result.session)document.querySelector('#accountError').textContent='Cek email untuk mengonfirmasi akun sebelum masuk.';
-  }
-  if(kind==='recovery'){
-    await updatePassword(values.password);
-    const clean=new URL(location.href);clean.searchParams.delete('recovery');clean.hash='';
-    history.replaceState(null,'',clean);
-    await logout();
-  }
-  if(kind==='password'){
-    await resetPassword(values.email.trim());
-    document.querySelector('#accountError').textContent='Jika email terdaftar, tautan reset akan dikirim.';
+  if(['login','register','password','resend','recovery'].includes(kind)){
+    const v=validateAuthForm(kind,values);if(v.email)accountEmail=v.email;
+    if(kind==='login'){accountMessage='';await login(v.email,v.password);}
+    if(kind==='register'){const result=await register(v.email,v.password,v.name);if(!result.session){accountMessage='Jika email belum terdaftar, tautan verifikasi akan dikirim. Periksa inbox dan spam, lalu buka tautannya di browser ini.';emailReadyAt=Date.now()+60000;accountView('resend');}}
+    if(kind==='recovery'){
+      if(!currentUser)throw Object.assign(Error('Sesi pemulihan berakhir.'),{code:'session_not_found'});
+      await updatePassword(v.password);history.replaceState(null,'',cleanAuthUrl(location.href));authMode='login';accountEmail=currentUser.email||accountEmail;accountMessage='Kata sandi berhasil diperbarui. Silakan masuk kembali.';await logout();
+    }
+    if(kind==='password'||kind==='resend'){
+      if(Date.now()<emailReadyAt)throw Error('Tunggu '+Math.ceil((emailReadyAt-Date.now())/1000)+' detik sebelum meminta email lagi.');
+      if(kind==='password')await resetPassword(v.email);else await resendConfirmation(v.email);
+      emailReadyAt=Date.now()+60000;accountMessage=kind==='password'?'Jika email terdaftar, tautan pemulihan akan dikirim. Periksa inbox dan spam, lalu buka tautannya di browser ini.':'Jika akun memerlukan verifikasi, tautan akan dikirim ke email tersebut. Periksa inbox dan spam.';accountView(kind);
+    }
+    return;
   }
   if(kind==='create-org'||kind==='join-org'){
     const user=currentUser;
@@ -522,6 +501,7 @@ document.addEventListener('click',async e=>{
  }
 });
 document.addEventListener('input',e=>{
+ if(!state.workspace)return;
  if(['ops-pks','disposition-save'].includes(e.target.form?.dataset.form)&&e.target.id!=='source-document')e.target.dataset.edited='true';
  if(e.target.id==='disposition-search'){dispositions.change(e.target);return}
  if(partnerPatients.change(e.target))return;
@@ -539,6 +519,7 @@ document.addEventListener('input',e=>{
  }
 });
 document.addEventListener('change',async e=>{
+ if(!state.workspace)return;
  const t=e.target;
  if(patientFields.change(t)||await dispositions.change(t)||partnerPatients.change(t)||await directory.change(t)||team.change(t)||targets.change(t)||visuals.change(t)||await patientData.change(t)||b2b.change(t)||await operations.change(t))return;
  if(t.id==='leadMonth'&&t.value&&t.validity.valid){
@@ -565,9 +546,10 @@ document.addEventListener('submit',async e=>{
  const f=e.target,kind=f.dataset.form;if(!kind)return;e.preventDefault();
  if(working)return;
  const v=Object.fromEntries(new FormData(f));
- if(['login','register','password','recovery','create-org','join-org','grant-manager'].includes(kind)){
+ if(['login','register','password','resend','recovery','create-org','join-org','grant-manager'].includes(kind)){
   working=true;
-  try{await handleAccount(f,v)}catch(error){cloudError(error)}finally{working=false}
+  const submit=f.querySelector('button[type="submit"],button.primary'),previousText=submit?.textContent;if(submit){submit.disabled=true;submit.textContent='Memproses…';}
+  try{await handleAccount(f,v)}catch(error){cloudError(error)}finally{working=false;if(submit?.isConnected){submit.disabled=false;submit.textContent=previousText;}}
   return;
  }
  const workspace=state.workspace;
@@ -650,4 +632,5 @@ document.addEventListener('submit',async e=>{
  finally{working=false;f.querySelector('button[type="submit"],button.primary').disabled=false}
 });
 accountView('loading');
-watchUser(refreshAccount,cloudError,()=>accountView('recovery'));
+if(startupAuthIssue)history.replaceState(null,'',cleanAuthUrl(location.href));
+watchUser(refreshAccount,cloudError,user=>{currentUser=user;clearWorkspace();accountView('recovery');});

@@ -1,38 +1,22 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/+esm';
+import {createAuth} from './hospitalops-auth.js?v=20261206-auth1';
 import { supabaseUrl, publishableKey } from './supabase-config.js';
 
 const client = createClient(supabaseUrl, publishableKey, {
   auth: { storageKey: 'hospitalops-supabase-auth', flowType: 'pkce' }
 });
-const redirectTo = new URL('./index.html', location.href).href;
+const auth=createAuth(client);
 function unwrap({data, error}) {
   if (error) throw error;
   return data;
 }
-export function watchUser(next, onError, onRecovery) {
-  let lastUserId;
-  return client.auth.onAuthStateChange((event, session) => {
-    if (event === 'PASSWORD_RECOVERY') {
-      setTimeout(onRecovery, 0);
-      return;
-    }
-    const user = session?.user || null;
-    if (lastUserId === (user?.id ?? null)) return;
-    lastUserId = user?.id ?? null;
-    setTimeout(() => Promise.resolve(next(user && {...user, uid:user.id})).catch(onError), 0);
-  }).data.subscription;
-}
-export async function login(email, password) {
-  return unwrap(await client.auth.signInWithPassword({email, password}));
-}
-export async function register(email, password) {
-  return unwrap(await client.auth.signUp({email, password, options:{emailRedirectTo:redirectTo}}));
-}
-export async function logout() { unwrap(await client.auth.signOut({scope:'local'})); }
-export async function resetPassword(email) {
-  unwrap(await client.auth.resetPasswordForEmail(email, {redirectTo:new URL('?recovery=1',redirectTo).href}));
-}
-export async function updatePassword(password) { unwrap(await client.auth.updateUser({password})); }
+export const watchUser=auth.watch;
+export const login=auth.login;
+export const register=auth.register;
+export const logout=auth.logout;
+export const resetPassword=auth.resetPassword;
+export const updatePassword=auth.updatePassword;
+export const resendConfirmation=auth.resend;
 export async function listOrganizations(uid) {
   return unwrap(await client.from('hospitalops_members')
     .select('workspace:hospitalops_workspaces(id,name)').eq('user_id',uid))

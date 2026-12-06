@@ -57,3 +57,39 @@ node --experimental-vm-modules hospitalops-team.test.mjs
 node --experimental-vm-modules hospitalops-targets.test.mjs
 node --experimental-vm-modules hospitalops-analytics.test.mjs
 ```
+
+
+## Autentikasi akun RS
+
+- `index.html` adalah pintu masuk akun riil. Demo tetap tersedia melalui `demo.html`
+  dan menyediakan tombol **Masuk akun RS**. Data demo tidak otomatis dipindahkan.
+- Email/password, pendaftaran dengan nama lengkap dan konfirmasi password, pengiriman
+  ulang verifikasi, pemulihan password, pemeriksaan sesi melalui Supabase `getUser`,
+  dan keluar akun dikelola oleh `hospitalops-auth.js`. Password tidak disimpan oleh
+  kode aplikasi. Supabase SDK mengelola sesi menggunakan storage key yang sudah ada.
+- Callback recovery tidak tertimpa pemuatan organisasi atau token refresh. Setelah
+  password diperbarui, pengguna keluar dan diminta masuk kembali. Callback yang
+  kedaluwarsa menampilkan panduan meminta tautan baru. Query callback dibersihkan.
+- Nama pada metadata akun hanya untuk tampilan. Peran berasal dari keanggotaan RS
+  di database. Pendaftaran tidak otomatis memberi akses ke organisasi yang sudah ada.
+- Pemilik dapat menambahkan Manager melalui UID sesuai skema yang sudah terpasang.
+  Role staf dan pengamanan persetujuan PIC khusus di server merupakan tahap lanjutan.
+- **Akun & Organisasi** memperlihatkan identitas, peran, UID, dan status penautan PIC.
+  Penautan dilakukan oleh Manager lewat Daftar PIC, tanpa pencocokan nama otomatis.
+
+Konfigurasi dashboard Supabase yang harus diverifikasi sebelum penggunaan operasional:
+
+1. Email/password aktif dan konfirmasi email tetap diaktifkan.
+2. Site URL: `https://dinsudiro.github.io/hospitalops/index.html`.
+3. Redirect allow list mencakup URL di atas dan
+   `https://dinsudiro.github.io/hospitalops/index.html?recovery=1`.
+4. Konfirmasi dan reset memakai template Supabase yang meneruskan RedirectTo.
+   Karena memakai PKCE, buka email menggunakan browser yang meminta tautan.
+5. Verifikasi pengiriman email/SMTP ke alamat staf yang akan digunakan.
+6. Uji akun riil: daftar, konfirmasi, masuk, akses organisasi, reload, keluar, dan reset.
+   Uji unit dan penolakan akun tidak ada tidak membuktikan pengiriman email atau
+   berhasilnya akses organisasi untuk akun riil.
+
+```sh
+node --experimental-vm-modules hospitalops-auth.test.mjs
+```
