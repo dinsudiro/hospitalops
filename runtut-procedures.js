@@ -1,0 +1,7 @@
+const clean=v=>String(v??'').trim().replace(/\s+/g,' ');
+const key=v=>clean(v).toLocaleLowerCase('id-ID');
+export function procedureNames(value){const list=Array.isArray(value)?value:value?[value]:[];return [...new Map(list.map(v=>[key(v),clean(v)]).filter(([k])=>k)).values()];}
+export function resolveProcedures(names,catalog){const index=new Map();for(const group of catalog)for(const name of group.names||[]){const k=key(name);if(!index.has(k))index.set(k,[]);index.get(k).push({name:clean(name),type:clean(group.type)});}const types=[],unknown=[],ambiguous=[],canonical=[];for(const name of procedureNames(names)){const matches=index.get(key(name))||[],kinds=[...new Set(matches.map(m=>key(m.type)))];if(!matches.length){unknown.push(name);canonical.push(name);}else if(kinds.length>1){ambiguous.push(name);canonical.push(name);}else {canonical.push(matches[0].name);if(!types.some(t=>key(t)===key(matches[0].type)))types.push(matches[0].type);}}return {names:canonical,types,unknown,ambiguous};}
+export function sameProcedures(a,b){return JSON.stringify(procedureNames(a).map(key).sort())===JSON.stringify(procedureNames(b).map(key).sort());}
+export const procedureValue=names=>names.length>1?names:names[0]||null;
+export function validateProcedureCatalog(catalog){const all=catalog.flatMap(g=>g.names||[]),result=resolveProcedures(all,catalog);if(result.ambiguous.length)throw Error('Tindakan terdaftar pada lebih dari satu jenis: '+result.ambiguous.join(', ')+'. Gunakan nama tindakan yang berbeda.');return catalog;}

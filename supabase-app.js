@@ -10,7 +10,7 @@ import {createWorkspace} from './hospitalops-workspace.js?v=20261206-runtut1';
 import {createTeam} from './hospitalops-team.js?v=20261206-workspace1';
 import {createTargets} from './hospitalops-targets.js?v=20261206-careclass1';
 import {createVisuals} from './hospitalops-visuals.js?v=20261205-bi1';
-import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-runtut1';
+import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261206-procedure1';
 import {createPatients} from './hospitalops-patients.js?v=20261206-runtut1';
 import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
@@ -514,6 +514,7 @@ document.addEventListener('click',async e=>{
  }
 });
 document.addEventListener('input',e=>{
+ if(e.target.hasAttribute('data-procedure-name')){patientFields.change(e.target);return}
  if(!state.workspace)return;
  if(['ops-pks','disposition-save'].includes(e.target.form?.dataset.form)&&e.target.id!=='source-document')e.target.dataset.edited='true';
  if(e.target.id==='disposition-search'){dispositions.change(e.target);return}
