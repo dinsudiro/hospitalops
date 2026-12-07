@@ -80,7 +80,7 @@ begin
   if not exists (select 1 from public.hospitalops_members m where m.workspace_id = target_workspace and m.user_id = auth.uid()) then
     raise exception 'Workspace access denied' using errcode = '42501';
   end if;
-  if changes is null or jsonb_typeof(changes) <> 'array' or jsonb_array_length(changes) > 100 then
+  if changes is null or jsonb_typeof(changes) <> 'array' or jsonb_array_length(changes) > 1000 then
     raise exception 'Invalid batch size' using errcode = '22023';
   end if;
   for change in select value from jsonb_array_elements(changes) order by value->>'id'
