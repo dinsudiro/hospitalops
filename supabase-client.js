@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/+esm';
-import {createAuth} from './hospitalops-auth.js?v=20261206-managed1';
+import {createAuth} from './hospitalops-auth.js?v=20261208-upload2';
 import { supabaseUrl, publishableKey } from './supabase-config.js';
 
 const client = createClient(supabaseUrl, publishableKey, {

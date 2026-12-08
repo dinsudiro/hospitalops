@@ -1,3 +1,4 @@
+import {compactImportUndo,restoreImportUndo} from './runtut-import-undo.js?v=20261208-upload2';
 import {info} from './runtut-ui.js?v=20261206-runtut1';
 import {compareSortValues} from './hospitalops-table-sort.js?v=20261121-sortcards1';
 import {patientRevenue,patientRevenueSource} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
@@ -150,7 +151,7 @@ export function createPatients(ui){
  const fingerprint=()=>{let h=2166136261;for(const c of JSON.stringify(undoModules.map(k=>records(k))))h=Math.imul(h^c.charCodeAt(0),16777619);return String(h>>>0)};
  function mutate(f){
   if(f?.dataset.form==='patient-undo'){
-   const history=records('patient-imports').at(-1);if(!history?.undo||history.id!==f.dataset.id||history.undone)throw Error('Impor ini tidak dapat dibatalkan.');if(fingerprint()!==history.undo.after)throw Error('Data atau referensi telah berubah setelah impor. Pembatalan ditunda agar perubahan baru tidak hilang.');for(const k of undoModules)data().records[k]=history.undo.before[k];data().records['patient-imports']=records('patient-imports').map(r=>r.id===history.id?{...r,undone:true,undo:null}:r);return {page:'patients',message:'Impor terakhir dibatalkan. Data sebelum impor dipulihkan.'};
+   const history=records('patient-imports').at(-1);if(!history?.undo||history.id!==f.dataset.id||history.undone)throw Error('Impor ini tidak dapat dibatalkan.');if(fingerprint()!==history.undo.after)throw Error('Data atau referensi telah berubah setelah impor. Pembatalan ditunda agar perubahan baru tidak hilang.');if(history.undo.version===2){const restored=restoreImportUndo(history.undo,data().records);for(const [k,rows] of Object.entries(restored))data().records[k]=rows;}else{for(const k of undoModules)data().records[k]=history.undo.before[k];}data().records['patient-imports']=records('patient-imports').map(r=>r.id===history.id?{...r,undone:true,undo:null}:r);return {page:'patients',message:'Impor terakhir dibatalkan. Data sebelum impor dipulihkan.'};
   }
   if(!pending||pending.scope!==data()||pending.conflicts||pending.errors.length&&!pending.skipInvalid||!pending.rows.length||pending.needsCustomConfirm&&!pending.customConfirmed)throw Error('Periksa pemetaan dan pratinjau upload terlebih dahulu.');
   const before=Object.fromEntries(undoModules.map(k=>[k,structuredClone(records(k))]));
@@ -162,7 +163,7 @@ export function createPatients(ui){
   ui.writeCustomBatch(pending.custom);
   const signature=JSON.stringify(sections[selectedSheet].rows[sections[selectedSheet].header].map(norm));profileName=clean(document.getElementById('patient-profile-name')?.value||profileName).slice(0,120);
   if(profileName){const old=records('patient-import-profiles').find(p=>p.signature===signature),profile={id:old?.id||'profile-'+ui.unique(),name:profileName,signature,mapping:{...mapping}};data().records['patient-import-profiles']=old?records('patient-import-profiles').map(p=>p.id===old.id?profile:p):[...records('patient-import-profiles'),profile]}
-  const {added,updated,unchanged}=pending,history={id:ui.unique(),fileName,sheet:sections[selectedSheet].name,profileName,mapping:{...mapping},refSheet:sections[refSheet]?.name||'',count:pending.rows.length,added,updated,unchanged,skipped:pending.errors.length,actor:ui.actor?.()||'Manager',uploadedAt:new Date().toISOString(),undo:{before,after:fingerprint()}};
+  const {added,updated,unchanged}=pending,history={id:ui.unique(),fileName,sheet:sections[selectedSheet].name,profileName,mapping:{...mapping},refSheet:sections[refSheet]?.name||'',count:pending.rows.length,added,updated,unchanged,skipped:pending.errors.length,actor:ui.actor?.()||'Manager',uploadedAt:new Date().toISOString(),undo:{...compactImportUndo(before,data().records),after:fingerprint()}};
   data().records['patient-imports']=[...records('patient-imports').map(({undo,...r})=>r),history];return {page:'patients',message:pending.rows.length+' kunjungan tersimpan. '+pending.errors.length+' baris dilewati.'};
  }
  return {view,change,mutate,all,sort(column,descending){sortColumn=column;sortDescending=descending;page=1;document.getElementById('patients-results').innerHTML=results()},click(d){

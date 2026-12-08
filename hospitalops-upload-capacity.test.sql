@@ -34,6 +34,15 @@ begin
   exception when sqlstate '40001' then rejected:=true;end;
   if not rejected or not exists(select 1 from public.hospitalops_entries where workspace_id=target and entry_id=prefix||'0001' and version=1 and payload->>'marker'='original') then raise exception 'Partial write remained after conflict';end if;
 
+  -- Exercise all three bulk branches with valid optimistic versions.
+  perform public.hospitalops_save_entries(target,jsonb_build_array(
+    jsonb_build_object('id',prefix||'0001','version',1,'action','write','payload',jsonb_build_object('marker','updated')),
+    jsonb_build_object('id',prefix||'0002','version',1,'action','delete'),
+    jsonb_build_object('id',prefix||'1001','version',null,'action','write','payload',jsonb_build_object('marker','new'))));
+  if not exists(select 1 from public.hospitalops_entries where workspace_id=target and entry_id=prefix||'0001' and version=2 and payload->>'marker'='updated')
+     or exists(select 1 from public.hospitalops_entries where workspace_id=target and entry_id=prefix||'0002')
+     or not exists(select 1 from public.hospitalops_entries where workspace_id=target and entry_id=prefix||'1001' and version=1) then raise exception 'Mixed bulk save failed';end if;
+
   rejected:=false;
   begin
     perform public.hospitalops_save_entries(target,changes||jsonb_build_array(jsonb_build_object('id',prefix||'1001','version',null,'action','write','payload','{}'::jsonb)));

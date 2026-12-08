@@ -125,3 +125,15 @@ Batas `hospitalops_save_entries` dinaikkan dari 100 menjadi 1.000 paket perubaha
 Pemeriksaan keanggotaan organisasi, SECURITY INVOKER, ACL, RLS, versi entri dan pembatalan transaksi tidak berubah. Tidak memakai beberapa request terpisah yang dapat meninggalkan upload parsial. Backend sudah aktif; halaman upload yang masih terbuka dapat mencoba Simpan kembali.
 
 `hospitalops-upload-capacity.test.sql` diuji pada database sebagai role authenticated, menggunakan data sintetis dalam transaksi yang selalu diakhiri ROLLBACK. Memverifikasi 1.000 perubahan tersimpan, kegagalan versi setelah perubahan pertama membatalkan seluruh pemanggilan, 1.001 perubahan ditolak, dan akses organisasi lain ditolak. Tidak menyimpan data uji atau mengganti data pasien pengguna. File Excel pengguna belum diunggah ulang oleh agen; pengguna perlu mengulangi Simpan hasil upload.
+
+
+### Perbaikan timeout upload — 8 Desember 2026
+
+Error `57014` pada Simpan berbeda dari validasi file. Role API authenticated memiliki statement timeout 8 detik. Riwayat undo lama menyalin semua bucket pasien, sehingga unggahan tambahan 980 kunjungan mengirim ulang sekitar 8 MB data aktif ditambah sekitar 8 MB preimage. Uji request 16,4 MB mengonfirmasi pembatalan karena statement timeout.
+
+- Migrasi `optimize_atomic_patient_upload_writes` mengganti loop per entri dengan satu operasi bulk berbasis CTE materialized, penguncian berurutan, validasi jumlah hasil, dan insert/update/delete dengan versi optimistis. Tetap SECURITY INVOKER, ACL/RLS/keanggotaan dan batas 1.000 paket; timeout role tidak dinaikkan. Konflik membatalkan seluruh panggilan.
+- `runtut-import-undo.js` menyimpan preimage hanya untuk baris/record yang berubah, daftar penghapusan dan urutan semula. Riwayat v2 memulihkan merge maupun replace secara tepat; riwayat format lama tetap bisa dibatalkan. Tidak memotong file atau menyimpan beberapa transaksi parsial.
+- Uji 25.000 pasien sintetis menurunkan undo dari 5.557.623 menjadi 1.073.444 byte. Uji database berukuran 9.537.890 byte / 65 paket berhasil dalam sekitar 0,74 detik pada batas 8 detik; seluruh data uji di-rollback. Angka ini hasil satu pengukuran, bukan jaminan durasi semua unggahan.
+- Uji browser lokal menggunakan file (14) berhasil menyimpan 980 kunjungan, reload, lalu undo kembali ke 23.546 kunjungan semula. Uji SQL mencakup 1.000 paket, konflik/rollback, operasi campuran, batas 1.001, serta penolakan organisasi lain. Pesan `57014` kini menjelaskan timeout dan perlunya membuka ulang organisasi sebelum retry.
+
+Uji regresi tambahan: `node --experimental-vm-modules runtut-import-undo.test.mjs`.

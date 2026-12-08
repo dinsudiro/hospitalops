@@ -72,36 +72,64 @@ create function public.hospitalops_save_entries(target_workspace uuid, changes j
 returns void language plpgsql security invoker set search_path = ''
 as $fn$
 declare
-  change jsonb;
-  expected bigint;
-  item_id text;
-  affected int;
+  requested integer;
+  valid boolean;
+  affected bigint;
 begin
   if not exists (select 1 from public.hospitalops_members m where m.workspace_id = target_workspace and m.user_id = auth.uid()) then
     raise exception 'Workspace access denied' using errcode = '42501';
   end if;
-  if changes is null or jsonb_typeof(changes) <> 'array' or jsonb_array_length(changes) > 1000 then
+  if changes is null or jsonb_typeof(changes) <> 'array' then
     raise exception 'Invalid batch size' using errcode = '22023';
   end if;
-  for change in select value from jsonb_array_elements(changes) order by value->>'id'
-  loop
-    item_id := change->>'id';
-    expected := (change->>'version')::bigint;
-    if change->>'action' = 'delete' and expected is not null then
-      delete from public.hospitalops_entries e
-        where e.workspace_id = target_workspace and e.entry_id = item_id and e.version = expected;
-    elsif change->>'action' = 'write' and change ? 'payload' and expected is not null then
-      update public.hospitalops_entries e set payload = change->'payload', version = expected + 1
-        where e.workspace_id = target_workspace and e.entry_id = item_id and e.version = expected;
-    elsif change->>'action' = 'write' and change ? 'payload' then
-      insert into public.hospitalops_entries(workspace_id, entry_id, payload)
-        values (target_workspace, item_id, change->'payload') on conflict do nothing;
-    else
-      raise exception 'Invalid entry change' using errcode = '22023';
-    end if;
-    get diagnostics affected = row_count;
-    if affected <> 1 then raise exception 'HospitalOps write conflict' using errcode = '40001'; end if;
-  end loop;
+  requested := jsonb_array_length(changes);
+  if requested > 1000 then
+    raise exception 'Invalid batch size' using errcode = '22023';
+  end if;
+  -- Materialize each payload once. Bulk statements avoid repeated per-entry work
+  -- when patient buckets and the undo snapshot contain many megabytes.
+  with incoming as materialized (
+    select value->>'id' as id, (value->>'version')::bigint as expected,
+      value->>'action' as action, value->'payload' as payload,
+      value ? 'payload' as has_payload
+    from jsonb_array_elements(changes)
+  ), checked as materialized (
+    select count(*) = count(distinct id) and coalesce(bool_and(
+      id is not null and length(id) between 1 and 300 and
+      ((action = 'write' and has_payload) or (action = 'delete' and expected is not null))
+    ), true) as ok from incoming
+  ), locked as materialized (
+    select e.entry_id from public.hospitalops_entries e join incoming i on i.id=e.entry_id
+    where e.workspace_id=target_workspace and (select ok from checked)
+    order by e.entry_id for update of e
+  ), updated as (
+    update public.hospitalops_entries e set payload=i.payload, version=i.expected+1
+    from incoming i where e.workspace_id=target_workspace and e.entry_id=i.id
+      and i.action='write' and i.expected is not null and e.version=i.expected
+      and (select ok from checked) and (select count(*) from locked)>=0
+    returning e.entry_id
+  ), inserted as (
+    insert into public.hospitalops_entries(workspace_id,entry_id,payload)
+    select target_workspace,i.id,i.payload from incoming i
+    where i.action='write' and i.expected is null
+      and (select ok from checked) and (select count(*) from locked)>=0
+    order by i.id on conflict do nothing returning entry_id
+  ), deleted as (
+    delete from public.hospitalops_entries e using incoming i
+    where e.workspace_id=target_workspace and e.entry_id=i.id
+      and i.action='delete' and i.expected is not null and e.version=i.expected
+      and (select ok from checked) and (select count(*) from locked)>=0
+    returning e.entry_id
+  )
+  select (select ok from checked),
+    (select count(*) from updated)+(select count(*) from inserted)+(select count(*) from deleted)
+    into valid, affected;
+  if not valid then
+    raise exception 'Invalid entry change' using errcode='22023';
+  end if;
+  if affected <> requested then
+    raise exception 'HospitalOps write conflict' using errcode='40001';
+  end if;
 end;
 $fn$;
 
