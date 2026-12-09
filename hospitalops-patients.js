@@ -120,7 +120,7 @@ export function createPatients(ui){
  function referencePreview(){return refSheet>=0?parsePatientReferences(sections[refSheet],refMapping):{payers:[],sources:[],errors:[],warnings:[]}}
  async function preview(){
   const ticket=++previewRequest,scope=data(),area=document.getElementById('patient-preview');pending=null;updateSave();
-  const active=()=>ticket===previewRequest&&scope===data()&&area?.isConnected;
+  const active=()=>{try{const dialog=area?.closest?.('dialog');return ticket===previewRequest&&area?.isConnected&&(!dialog||dialog.open)&&scope===data();}catch{return false;}};
   try{
   const refs=referencePreview(),existingSources=records('patient-source-directory'),sources=[...new Map([...existingSources,...refs.sources].map(r=>[matchKey(r.unit),r])).values()];
   const s=sections[selectedSheet],opts={sources,payers:[...ui.references(),...refs.payers],fields:ui.customFields()},map={...mapping};
