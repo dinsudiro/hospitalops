@@ -137,3 +137,14 @@ Error `57014` pada Simpan berbeda dari validasi file. Role API authenticated mem
 - Uji browser lokal menggunakan file (14) berhasil menyimpan 980 kunjungan, reload, lalu undo kembali ke 23.546 kunjungan semula. Uji SQL mencakup 1.000 paket, konflik/rollback, operasi campuran, batas 1.001, serta penolakan organisasi lain. Pesan `57014` kini menjelaskan timeout dan perlunya membuka ulang organisasi sebelum retry.
 
 Uji regresi tambahan: `node --experimental-vm-modules runtut-import-undo.test.mjs`.
+
+
+### Patient import identity (9 December 2026)
+
+A visit is unique by trimmed registration + trimmed, uppercase unit throughout the workspace, independently of the storage bucket. Legacy imports used a different hash; checking only the destination bucket allowed a legacy and expanded record to coexist. Imports now merge globally and repartition consistently. Read projections prefer the expanded source over a legacy duplicate, without changing visit keys used by PIC and custom fields.
+
+The database save RPC serializes patient changes per workspace and rejects duplicate visit keys across all buckets, atomically rolling back the batch. Revenue still selects nonzero Total Asuransi first, otherwise nonzero Total Billing.
+
+`hospitalops-patient-dedup.sql` contains the RPC definition. The one-time repair script archives affected original bucket payloads and versions in the same protected workspace before excluding 3,158 duplicate legacy rows. It preserves all PIC/custom field modules. Existing sessions must reload to refresh optimistic versions.
+
+Validation: `node --experimental-vm-modules hospitalops-patient-store.test.mjs` covers cross-bucket duplicates, repeated uploads, distinct units, 30k visits, revenue, replace and exact undo. `hospitalops-patient-dedup.test.sql` uses a rollback-only temporary workspace to verify authenticated duplicate rejection and atomic rollback.

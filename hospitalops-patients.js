@@ -1,4 +1,5 @@
 import {compactImportUndo,restoreImportUndo} from './runtut-import-undo.js?v=20261208-upload2';
+import {uniquePatientRows,mergePatientBuckets} from './hospitalops-patient-store.js?v=20261209-dedup1';
 import {info} from './runtut-ui.js?v=20261206-runtut1';
 import {compareSortValues} from './hospitalops-table-sort.js?v=20261121-sortcards1';
 import {patientRevenue,patientRevenueSource} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
@@ -22,7 +23,6 @@ export async function readPatientDocument(file){
  });
 }
 const key=visitKey;
-const bucket=row=>{let hash=2166136261;for(const char of key(row))hash=Math.imul(hash^char.charCodeAt(0),16777619);return 'bucket-'+((hash>>>0)%64)};
 export function patientSheets(sections){return sections.map(section=>({...section,header:guessHeader(section.rows),format:'mapped'}))}
 export function parsePatientSheet(section){return parseMappedPatients(section,section.mapping||guessMapping(section.rows[section.header]))}
 export function createPatients(ui){
@@ -33,7 +33,7 @@ export function createPatients(ui){
  const enriched=()=>ui.enrich(all());
  const extraColumns=()=>ui.customFields().filter(f=>f.scope!=='program'&&(!category||!f.category||f.category===category));
  const displayColumns=()=>[...companyColumns,'Tipe Penjamin','Kategori Sumber',...extraColumns().map(f=>f.label),'Pendapatan'];
- const all=()=>records('patient-buckets').flatMap(b=>b.rows||[]);
+ const all=()=>uniquePatientRows(records('patient-buckets').flatMap(b=>b.rows||[]));
  function sync(){
   if(scope!==data()){scope=data();query='';category='';unit='';payor='';payerType='';labExam='';from='';to='';page=1;pending=null;sortColumn=5;sortDescending=true}
  }
@@ -155,9 +155,8 @@ export function createPatients(ui){
   }
   if(!pending||pending.scope!==data()||pending.conflicts||pending.errors.length&&!pending.skipInvalid||!pending.rows.length||pending.needsCustomConfirm&&!pending.customConfirmed)throw Error('Periksa pemetaan dan pratinjau upload terlebih dahulu.');
   const before=Object.fromEntries(undoModules.map(k=>[k,structuredClone(records(k))]));
-  const replace=document.getElementById('patient-mode').value==='replace';const byId=new Map((replace?[]:records('patient-buckets')).map(b=>[b.id,b])),touched=new Map();
-  for(const row of pending.rows){const id=bucket(row);if(!touched.has(id))touched.set(id,new Map((byId.get(id)?.rows||[]).map(r=>[key(r),r])));touched.get(id).set(key(row),row)}
-  for(const [id,rows] of touched)byId.set(id,{id,rows:[...rows.values()]});data().records['patient-buckets']=[...byId.values()];
+  const replace=document.getElementById('patient-mode').value==='replace';
+  data().records['patient-buckets']=mergePatientBuckets(records('patient-buckets'),pending.rows,{replace});
   if(pending.refs.payers.length)ui.putReferences(pending.refs.payers);
   const sourceList=records('patient-source-directory'),sourceMap=new Map(sourceList.map(r=>[matchKey(r.unit),r]));for(const r of pending.refs.sources)sourceMap.set(matchKey(r.unit),{...r,id:sourceMap.get(matchKey(r.unit))?.id||'source-'+ui.unique()});data().records['patient-source-directory']=[...sourceMap.values()];
   ui.writeCustomBatch(pending.custom);

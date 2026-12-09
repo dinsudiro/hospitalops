@@ -1,0 +1,24 @@
+import fs from 'node:fs';import vm from 'node:vm';import path from 'node:path';import assert from 'node:assert/strict';
+const context=vm.createContext({console,Date,Intl,URL,structuredClone}),cache=new Map();
+async function load(file){file=path.resolve(file.split('?')[0]);if(cache.has(file))return cache.get(file);const m=new vm.SourceTextModule(fs.readFileSync(file,'utf8'),{context,identifier:file});cache.set(file,m);await m.link((s,p)=>load(path.resolve(path.dirname(p.identifier),s)));return m}
+const m=await load('hospitalops-patient-store.js');await m.evaluate();const {uniquePatientRows,mergePatientBuckets}=m.namespace;
+const undo=await load('runtut-import-undo.js');await undo.evaluate();
+const metrics=await load('hospitalops-patient-metrics.js');await metrics.evaluate();
+const row=(reg,unit,billing,insurance,legacy=false)=>Object.assign(Array(legacy?13:29).fill(''),{1:'26-52-83',2:reg,4:'Synthetic patient',5:'2026-11-01',6:'2026-11-02',8:unit,12:billing,...(legacy?{}:{25:insurance})});
+const old=row('100','IGD',999,null,true),current=row('100','IGD',999,100),next=row('100','IGD',800,200),other=row('100','RAWAT INAP',500,0),repeat=row('101','IGD',0,300);
+const buckets=[{id:'legacy-hash',rows:[old,other]},{id:'bucket-17',rows:[current,repeat]}],original=structuredClone(buckets);
+for(const source of [[old,current],[current,old]])assert.equal(uniquePatientRows(source)[0][25],100,'Expanded source wins regardless of bucket order');
+const merged=mergePatientBuckets(buckets,[next]);const rows=merged.flatMap(b=>b.rows);
+assert.equal(rows.length,3);assert.equal(rows.filter(r=>r[2]==='100'&&r[8]==='IGD').length,1);assert.equal(rows.find(r=>r[8]==='IGD'&&r[2]==='100')[25],200);
+assert.equal(rows.reduce((s,r)=>s+(metrics.namespace.patientRevenue(r)||0),0),1000,'One selected amount per unique visit');
+assert.equal(JSON.stringify(mergePatientBuckets(merged,[next])),JSON.stringify(merged),'Repeated upload is idempotent');
+assert.equal(JSON.stringify(buckets),JSON.stringify(original),'Source data stays immutable');
+assert.equal(mergePatientBuckets(buckets,[next],{replace:true}).flatMap(b=>b.rows).length,1);
+assert.throws(()=>mergePatientBuckets(buckets,[next,next]),/ganda/);
+assert.throws(()=>mergePatientBuckets([],[row('','IGD',1,0)]),/identitas/);
+assert.equal(uniquePatientRows([current,row(' 100 ',' igd ',800,200)]).length,1,'Trimmed registration and case-insensitive unit match');
+const before={'patient-buckets':buckets},after={'patient-buckets':merged};
+assert.equal(JSON.stringify(undo.namespace.restoreImportUndo(undo.namespace.compactImportUndo(before,after),after)),JSON.stringify(before),'Cross-bucket merge remains exactly reversible');
+const large=Array.from({length:30000},(_,i)=>row(String(i),'IGD',100,0)),largeBuckets=[{id:'old',rows:large},{id:'new',rows:large.slice(0,3000).map(r=>[...r])}];
+assert.equal(mergePatientBuckets(largeBuckets,large.slice(0,1000)).flatMap(b=>b.rows).length,30000);
+console.log('PASS: cross-bucket duplicate repair, repeat uploads, distinct services, revenue selection, replace, exact undo and 30k visits.');

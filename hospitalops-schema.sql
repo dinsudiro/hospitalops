@@ -75,6 +75,7 @@ declare
   requested integer;
   valid boolean;
   affected bigint;
+  patient_change boolean;
 begin
   if not exists (select 1 from public.hospitalops_members m where m.workspace_id = target_workspace and m.user_id = auth.uid()) then
     raise exception 'Workspace access denied' using errcode = '42501';
@@ -85,6 +86,11 @@ begin
   requested := jsonb_array_length(changes);
   if requested > 1000 then
     raise exception 'Invalid batch size' using errcode = '22023';
+  end if;
+  patient_change := exists(select 1 from jsonb_array_elements(changes) c where starts_with(c->>'id','record~patient-buckets~'));
+  if patient_change then
+    -- Serialize cross-bucket checks, including concurrent inserts into new buckets.
+    perform pg_advisory_xact_lock(hashtextextended(target_workspace::text,0));
   end if;
   -- Materialize each payload once. Bulk statements avoid repeated per-entry work
   -- when patient buckets and the undo snapshot contain many megabytes.
@@ -129,6 +135,14 @@ begin
   end if;
   if affected <> requested then
     raise exception 'HospitalOps write conflict' using errcode='40001';
+  end if;
+  if patient_change and exists (
+    select 1 from public.hospitalops_entries e
+    cross join lateral jsonb_array_elements(e.payload->'rows') r
+    where e.workspace_id=target_workspace and starts_with(e.entry_id,'record~patient-buckets~')
+    group by btrim(r->>2),upper(btrim(r->>8)) having count(*)>1
+  ) then
+    raise exception 'Duplicate patient visit: registration and unit must be unique' using errcode='23505';
   end if;
 end;
 $fn$;
