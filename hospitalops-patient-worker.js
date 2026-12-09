@@ -1,13 +1,15 @@
-importScripts('./sheetjs-0.20.3.js','./runtut-csv-reader.js?v=20261209-largeupload1');
+importScripts('./runtut-csv-reader.js?v=20261209-smooth1','./runtut-html-reader.js?v=20261209-smooth1');
 self.onmessage=async event=>{
  try{
   if(/\.csv$/i.test(event.data?.file?.name||'')){const sections=await self.readPatientCsv(event.data.file,progress=>self.postMessage({progress}));self.postMessage({sections});return;}
+  if(event.data?.file){const sample=new TextDecoder().decode(await event.data.file.slice(0,65536).arrayBuffer());if(/<(?:!doctype\s+html|html|table)\b/i.test(sample)){const sections=await self.readPatientHtml(event.data.file,progress=>self.postMessage({progress}));self.postMessage({sections});return;}}
   let bytes=event.data;
   if(event.data?.file){const file=event.data.file,block=4*1024*1024;bytes=new Uint8Array(file.size);for(let offset=0;offset<file.size;offset+=block){bytes.set(new Uint8Array(await file.slice(offset,Math.min(offset+block,file.size)).arrayBuffer()),offset);self.postMessage({progress:{message:'Membaca file '+Math.min(100,Math.round((offset+block)/file.size*100))+'%'}});}bytes=bytes.buffer;}
   self.postMessage({progress:{message:'Mengekstrak sheet dan kolom…'}});
   const prefix=new TextDecoder().decode(new Uint8Array(bytes,0,Math.min(bytes.byteLength,16384)));
   if(/<frameset\b/i.test(prefix))throw Error('File ini hanya halaman penghubung Excel dan datanya berada di folder pendamping. Buka di Excel lalu Save As Excel Workbook (.xlsx), atau unduh ulang laporan asli dari SIMRS.');
   // Keep Excel dates as serials: converting to Date can shift the day by timezone.
+  importScripts('./sheetjs-0.20.3.js');
   const book=XLSX.read(bytes,{type:'array',cellDates:false,cellNF:true,raw:true,codepage:65001});
   const sections=book.SheetNames.map(name=>{
    self.postMessage({progress:{message:'Mengekstrak sheet '+name+'…'}});

@@ -1,5 +1,5 @@
-import {visitKey,patientKey} from './hospitalops-patient-model.js?v=20261125-flex1';
-import {volumeContribution} from './hospitalops-target-engine.js?v=20261206-careclass1';
+import {visitKey,patientKey} from './hospitalops-patient-model.js?v=20261209-smooth1';
+import {volumeContribution} from './hospitalops-target-engine.js?v=20261209-smooth1';
 export const splitKey=row=>visitKey(row);
 export function allocationBucket(key,prefix='team-split-'){let hash=2166136261;for(const c of key)hash=Math.imul(hash^c.charCodeAt(0),16777619);return prefix+((hash>>>0)%32)}
 export const allocationFor=(buckets,row)=>buckets.find(b=>b.id===allocationBucket(splitKey(row)))?.values?.[splitKey(row)]||null;

@@ -1,6 +1,7 @@
-import {compareSortValues} from './hospitalops-table-sort.js?v=20261121-sortcards1';
+import {memoizeBounded} from './runtut-performance.js?v=20261209-smooth1';
+import {compareSortValues} from './hospitalops-table-sort.js?v=20261209-smooth1';
 import {patientRevenue} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
-import {payerKey} from './hospitalops-directory.js';
+import {payerKey} from './hospitalops-directory.js?v=20261209-smooth1';
 
 export const demoMarketingAccounts=[
  {id:'demo-marketing-andi',name:'Andi',username:'marketing.andi'},
@@ -82,7 +83,8 @@ export function createPartnerPatients(ui){
  const size=50;
  let bulk=null,bulkBusy=false,detailSortColumn=3,detailSortDescending=true;
  const filteredRows=()=>rows().filter(r=>(!from||r[5]>=from)&&(!to||r[5]<=to));
- const groups=()=>summarizePartners(filteredRows(),profiles());
+ const groupCache=memoizeBounded((source,profiles,from,to)=>summarizePartners(source.filter(r=>(!from||r[5]>=from)&&(!to||r[5]<=to)),profiles),2);
+ const groups=()=>groupCache(rows(),profiles(),from,to);
  const find=key=>groups().find(g=>g.key===key);
  const plainButton=(title,action,extra='')=>button(title,'data-partner-patients="'+action+'" '+extra);
  const nameButton=g=>'<button class="rowbtn" data-partner-patients="detail" data-partner-key="'+esc(g.key)+'">'+esc(g.name)+'</button>';

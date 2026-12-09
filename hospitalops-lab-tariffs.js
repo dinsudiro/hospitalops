@@ -1,4 +1,4 @@
-import {payerKey} from './hospitalops-directory.js';
+import {payerKey} from './hospitalops-directory.js?v=20261209-smooth1';
 
 const defaults=[
  {id:'lab-mikro',name:'Mikro',amount:500000,active:true},

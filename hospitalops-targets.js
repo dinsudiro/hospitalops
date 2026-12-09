@@ -1,7 +1,8 @@
-import {dimensions,operators} from './hospitalops-analytics.js?v=20261206-growth1';
-import {patientDate} from './hospitalops-patient-model.js?v=20261125-flex1';
+import {memoizeBounded} from './runtut-performance.js?v=20261209-smooth1';
+import {dimensions,operators} from './hospitalops-analytics.js?v=20261209-smooth1';
+import {patientDate} from './hospitalops-patient-model.js?v=20261209-smooth1';
 import {calendarReferences,calendarDay,effectiveDays,monthDays} from './hospitalops-target-calendar.js?v=20261205-target1';
-import {indicatorRules,monitorTargets,suggestedMonth,careClassChoices,restrictVolumeClass,volumeContribution} from './hospitalops-target-engine.js?v=20261206-careclass1';
+import {indicatorRules,monitorTargets,suggestedMonth,careClassChoices,restrictVolumeClass,volumeContribution} from './hospitalops-target-engine.js?v=20261209-smooth1';
 const num=v=>v===null||v===undefined?'—':Number(v).toLocaleString('id-ID',{maximumFractionDigits:2});
 const months=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const stamp=()=>new Date().toISOString();
@@ -21,7 +22,9 @@ export function createTargets(ui){
  const dateFormat=date=>new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));
  const formatted=(v,revenue=false)=>v===null||v===undefined?'—':revenue?money(Math.round(v*100)/100):num(v);
  function initialize(){const scope=ui.scope?.()||'default';if(scope!==lastScope||!month){lastScope=scope;month=suggestedMonth(rows(),jakartaToday());section='dashboard';detailState=null}}
- function report(){initialize();const source=rows(),s=settings();const dates=source.map(r=>patientDate(r[6])).filter(d=>d?.startsWith(month)&&d<=jakartaToday()).sort();const cutoff=s?.completeThrough||dates.at(-1)||'';return monitorTargets(source,{month,cutoff,confirmed:!!s?.completeThrough,rules:rules(),targets:targetValues(),calendar:calendar(month.slice(0,4)),fields:fields()})}
+ const reportCached=memoizeBounded((source,revision,month,date)=>computeReport(source),2);
+ function report(){initialize();const source=rows();return ui.revision?reportCached(source,ui.revision(),month,jakartaToday()):computeReport(source);}
+ function computeReport(source){initialize();const s=settings();const dates=source.map(r=>patientDate(r[6])).filter(d=>d?.startsWith(month)&&d<=jakartaToday()).sort();const cutoff=s?.completeThrough||dates.at(-1)||'';return monitorTargets(source,{month,cutoff,confirmed:!!s?.completeThrough,rules:rules(),targets:targetValues(),calendar:calendar(month.slice(0,4)),fields:fields()})}
  function changeValue(v){if(v===null)return '—';return (v>0?'+':'')+formatted(v,measure==='revenue')}
  const metric=r=>measure==='revenue'?r.revenueMetrics:r.volumeMetrics;
  const status=m=>!m?'Data belum tersedia':m.target===null?'Target belum ditetapkan':m.actual===null?'Data belum lengkap':m.gap===null?'Hari efektif belum tersedia':m.gap>=0?'Sesuai / di atas laju':'Di bawah laju target';

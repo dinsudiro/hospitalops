@@ -1,11 +1,12 @@
+import {memoizeBounded} from './runtut-performance.js?v=20261209-smooth1';
 import {compactImportUndo,restoreImportUndo} from './runtut-import-undo.js?v=20261208-upload2';
-import {uniquePatientRows,mergePatientBuckets} from './hospitalops-patient-store.js?v=20261209-dedup1';
+import {uniquePatientRows,mergePatientBuckets} from './hospitalops-patient-store.js?v=20261209-smooth1';
 import {info} from './runtut-ui.js?v=20261206-runtut1';
-import {compareSortValues} from './hospitalops-table-sort.js?v=20261121-sortcards1';
+import {compareSortValues,prepareSortValue,comparePreparedSortValues} from './hospitalops-table-sort.js?v=20261209-smooth1';
 import {patientRevenue,patientRevenueSource} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
 import {norm} from './hospitalops-import.js';
-import {clean,matchKey,visitKey,mappingFields,guessMapping,guessHeader,referenceGuess,parsePatientReferences,parseMappedPatients} from './hospitalops-patient-model.js?v=20261125-flex1';
-export {patientDate,patientAmount} from './hospitalops-patient-model.js?v=20261125-flex1';
+import {clean,matchKey,visitKey,mappingFields,guessMapping,guessHeader,referenceGuess,parsePatientReferences,parseMappedPatients,parseMappedPatientsAsync} from './hospitalops-patient-model.js?v=20261209-smooth1';
+export {patientDate,patientAmount} from './hospitalops-patient-model.js?v=20261209-smooth1';
 
 export const patientColumns=['No','No RM','No Registrasi','No SEP','Nama Pasien','Tgl Masuk','Tgl Keluar','Kategori Unit','Unit','Penjamin','Grup Jaminan','Total Tarif Eklaims','Total Amount Billing'];
 export const companyColumns=['No','No.RM','No.Reg','Nama Pasien','Nama Dokter','Tanggal Masuk','Tanggal Keluar','UNIT','Penjamin','Hak Kelas','Kelas Perawatan','Perusahaan','No. SEP','No Pegawai/No.Polis','Nama Pegawai','Bagian','Group','Hubungan','Total Billing','Jenis_Asuransi','Total Asuransi','Total Inacbgs','Ket.'];
@@ -15,7 +16,7 @@ export async function readPatientDocument(file,onProgress=()=>{}){
  if(!file?.size)throw Error('Pilih file Excel atau CSV yang berisi data.');
  if(!/\.(xlsx|xls|csv)$/i.test(file.name))throw Error('Pilih file .xls, .xlsx, atau .csv.');
  return new Promise((resolve,reject)=>{
-  const worker=new Worker(new URL('./hospitalops-patient-worker.js?v=20261209-largeupload1',import.meta.url));
+  const worker=new Worker(new URL('./hospitalops-patient-worker.js?v=20261209-smooth1',import.meta.url));
   worker.onmessage=({data})=>{if(data.progress){onProgress(data.progress);return;}worker.terminate();data.error?reject(Error(data.error)):resolve(data.sections)};
   worker.onerror=()=>{worker.terminate();reject(Error('Pembacaan Excel gagal. Coba muat ulang halaman dan unggah kembali.'))};
   worker.postMessage({file});
@@ -26,13 +27,17 @@ export function patientSheets(sections){return sections.map(section=>({...sectio
 export function parsePatientSheet(section){return parseMappedPatients(section,section.mapping||guessMapping(section.rows[section.header]))}
 export function createPatients(ui){
  const {records,data,heading,panel,button,table,esc,show,form,fmt,money,options}=ui;
+ let previewRequest=0;
  let pending=null,sections=[],fileName='',selectedSheet=0,refSheet=-1,mapping={},refMapping={},profileName='',scope=null,query='',category='',unit='',payor='',payerType='',labExam='',from='',to='',page=1;
  const size=50;
  let sortColumn=5,sortDescending=true;
- const enriched=()=>ui.enrich(all());
- const extraColumns=()=>ui.customFields().filter(f=>f.scope!=='program'&&(!category||!f.category||f.category===category));
+ const enriched=()=>ui.revision?enrichVersion(all(),ui.revision()):ui.enrich(all());
+ const enrichVersion=memoizeBounded((rows,version)=>ui.enrich(rows),1);
+ const columnsCached=memoizeBounded((fields,category)=>fields.filter(f=>f.scope!=='program'&&(!category||!f.category||f.category===category)),1);
+ const extraColumns=()=>columnsCached(ui.customFields(),category);
  const displayColumns=()=>[...companyColumns,'Tipe Penjamin','Kategori Sumber',...extraColumns().map(f=>f.label),'Pendapatan'];
- const all=()=>uniquePatientRows(records('patient-buckets').flatMap(b=>b.rows||[]));
+ const allCached=memoizeBounded(buckets=>uniquePatientRows(buckets.flatMap(b=>b.rows||[])),1);
+ const all=()=>allCached(records('patient-buckets'));
  function sync(){
   if(scope!==data()){scope=data();query='';category='';unit='';payor='';payerType='';labExam='';from='';to='';page=1;pending=null;sortColumn=5;sortDescending=true}
  }
@@ -53,11 +58,17 @@ export function createPatients(ui){
    panel('Tabel pasien','Klik nama pasien untuk melihat pendapatan, data perawatan, dan rekap kunjungan pascaranap.',filters+'<div id="patients-results">'+results()+'</div>');
  }
  function selected(){
-  const text=query.toLowerCase();
-  return enriched().filter(r=>(!category||r[7]===category)&&(!unit||r[8]===unit)&&(!payor||r[10]===payor)&&(!payerType||r[13]===payerType)&&(!labExam||r[14]===labExam)&&
-   (!from||r[5]>=from)&&(!to||r[5]<=to)&&[r[1],r[2],r[4],r[9]].join(' ').toLowerCase().includes(text))
-   .sort((a,b)=>compareSortValues(sortColumn===displayColumns().length-1?patientRevenue(a):sortColumn>=25?ui.readCustom(a,extraColumns()[sortColumn-25]):sortColumn===24?a[7]:a[sortColumn<23?companyView[sortColumn]:13],sortColumn===displayColumns().length-1?patientRevenue(b):sortColumn>=25?ui.readCustom(b,extraColumns()[sortColumn-25]):sortColumn===24?b[7]:b[sortColumn<23?companyView[sortColumn]:13],sortDescending)||a[2].localeCompare(b[2]));
+  return selectedCached(enriched(),query,category,unit,payor,payerType,labExam,from,to,sortColumn,sortDescending,extraColumns());
  }
+ const orderedCached=memoizeBounded((list,sortColumn,sortDescending,extras)=>{
+  const columnCount=companyColumns.length+2+extras.length+1;
+  const sortValue=r=>sortColumn===columnCount-1?patientRevenue(r):sortColumn>=25?ui.readCustom(r,extras[sortColumn-25]):sortColumn===24?r[7]:r[sortColumn<23?companyView[sortColumn]:13];
+  return list.map(row=>({row,value:prepareSortValue(sortValue(row)),search:[row[1],row[2],row[4],row[9]].join(' ').toLowerCase()})).sort((a,b)=>comparePreparedSortValues(a.value,b.value,sortDescending)||a.row[2].localeCompare(b.row[2]));
+ },1);
+ const selectedCached=memoizeBounded((list,query,category,unit,payor,payerType,labExam,from,to,sortColumn,sortDescending,extras)=>{
+  const text=query.toLowerCase();
+  return orderedCached(list,sortColumn,sortDescending,extras).filter(({row:r,search})=>(!category||r[7]===category)&&(!unit||r[8]===unit)&&(!payor||r[10]===payor)&&(!payerType||r[13]===payerType)&&(!labExam||r[14]===labExam)&&(!from||r[5]>=from)&&(!to||r[5]<=to)&&search.includes(text)).map(v=>v.row);
+ },1);
  function cells(row,index,previewValues={}){
   const view=[...companyView.map(i=>row[i]),row[13],row[7],...extraColumns().map(f=>ui.formatCustom(previewValues[f.id]??ui.readCustom(row,f))),patientRevenue(row)];
   return '<tr>'+view.map((v,i)=>'<td'+([18,20,21].includes(i)||i===view.length-1?' class="rt-number"':'')+'>'+(i===3?'<button type="button" class="rowbtn" data-patients="detail" data-patient-key="'+esc(key(row))+'">'+esc(v||'—')+'</button>':esc(i===0?row[0]||index+1:i===5||i===6?fmt(v):
@@ -84,7 +95,7 @@ export function createPatients(ui){
  }
  function importHistory(){const imports=records('patient-imports');return '<details><summary>Riwayat upload ('+imports.length+')</summary>'+table(['File / waktu','Sheet / profil','Baris valid','Dilewati','Pengunggah','Aksi'],imports.slice().reverse().map((r,i)=>'<tr><td>'+esc(r.fileName)+'<div class="sub">'+esc(r.uploadedAt)+'</div></td><td>'+esc(r.sheet||'–')+' / '+esc(r.profileName||'–')+'</td><td>'+Number(r.count??r.added??0)+'</td><td>'+Number(r.skipped||0)+'</td><td>'+esc(r.actor||'Manager')+'</td><td>'+(i===0&&r.undo?button('Batalkan impor terakhir','data-patients="undo" data-import-id="'+esc(r.id)+'"'):'–')+'</td></tr>').join('')||'<tr><td colspan="6">Belum ada upload.</td></tr>')+'</details>'}
  function dialog(){
-  pending=null;sections=[];
+  previewRequest++;pending=null;sections=[];
   show('Upload data pasien',form('patient-upload',
    '<p class="sub">Excel/CSV tanpa batas ukuran dari aplikasi. Pilih sheet Raw, cocokkan komponen, lalu gunakan Ref untuk penjamin dan kategori sumber.</p>'+
    '<label>File Excel<input id="patient-file" type="file" accept=".xls,.xlsx,.csv" required></label>'+
@@ -107,13 +118,18 @@ export function createPatients(ui){
  }
  function chooseSheet(index){selectedSheet=index;const s=sections[index];s.header=guessHeader(s.rows);mapping=guessMapping(s.rows[s.header]);const signature=JSON.stringify(s.rows[s.header].map(norm)),profile=records('patient-import-profiles').find(p=>p.signature===signature);if(profile){mapping={...mapping,...profile.mapping};profileName=profile.name}else profileName='Format '+s.name;mappingControls();preview()}
  function referencePreview(){return refSheet>=0?parsePatientReferences(sections[refSheet],refMapping):{payers:[],sources:[],errors:[],warnings:[]}}
- function preview(){
+ async function preview(){
+  const ticket=++previewRequest,scope=data(),area=document.getElementById('patient-preview');pending=null;updateSave();
+  const active=()=>ticket===previewRequest&&scope===data()&&area?.isConnected;
+  try{
   const refs=referencePreview(),existingSources=records('patient-source-directory'),sources=[...new Map([...existingSources,...refs.sources].map(r=>[matchKey(r.unit),r])).values()];
-  const s=sections[selectedSheet],parsed=parseMappedPatients(s,mapping,{sources,payers:[...ui.references(),...refs.payers],fields:ui.customFields()});
+  const s=sections[selectedSheet],opts={sources,payers:[...ui.references(),...refs.payers],fields:ui.customFields()},map={...mapping};
+  const parsed=s.rows.length>5000?await parseMappedPatientsAsync(s,map,opts,(done,total)=>{if(!active())return false;area.textContent='Memvalidasi '+done.toLocaleString('id-ID')+' / '+total.toLocaleString('id-ID')+' baris…';return true;}):parseMappedPatients(s,map,opts);
+  if(!parsed||!active())return;
   const combinedErrors=[...refs.errors,...parsed.errors];pending={...parsed,errors:combinedErrors,conflicts:parsed.conflicts+refs.errors.length,scope:data(),refs};
   const old=new Map(all().map(r=>[key(r),r]));let added=0,updated=0,unchanged=0;
   const equivalent=r=>JSON.stringify(r.slice(1,28));
-  for(const r of parsed.rows){const prior=old.get(key(r));if(!prior)added++;else if(equivalent(prior)===equivalent(r))unchanged++;else updated++}
+  let compared=0;for(const r of parsed.rows){const prior=old.get(key(r));if(!prior)added++;else if(equivalent(prior)===equivalent(r))unchanged++;else updated++;if(++compared%2000===0){await new Promise(resolve=>setTimeout(resolve,0));if(!active())return;}}
   Object.assign(pending,{added,updated,unchanged});
   const custom=Object.entries(mapping).some(([k,v])=>k.startsWith('custom:')&&Number(v)>=0);
   document.getElementById('patient-preview').innerHTML='<p>'+parsed.rows.length+' kunjungan valid · '+added+' baru · '+updated+' diperbarui · '+unchanged+' sama.</p>'+
@@ -124,6 +140,7 @@ export function createPatients(ui){
    (custom?'<label><input type="checkbox" id="patient-custom-confirm"> Saya setuju memperbarui nilai custom dari kolom yang dipetakan (nilai kosong dilewati).</label>':'')+
    table(displayColumns(),ui.previewEnrich(parsed.rows.slice(0,5)).map((r,i)=>cells(r,i,parsed.custom.find(c=>key(c.row)===key(r))?.values||{})).join(''))+'<p class="sub">Pratinjau hingga 5 baris. Ref terpilih diterapkan saat menyimpan. Isian tambahan dan log kontrol tetap melekat pada identitas yang sama.</p>';
   pending.needsCustomConfirm=custom;updateSave();
+  }catch(error){if(active()){pending=null;area.textContent=error.message;updateSave();}}
  }
  function updateSave(){document.querySelector('[data-form="patient-upload"] button.primary').disabled=!pending?.rows.length||!!pending.conflicts||!!pending.errors.length&&!pending.skipInvalid||pending.needsCustomConfirm&&!pending.customConfirmed}
  let request=0;
@@ -138,7 +155,7 @@ export function createPatients(ui){
   if(target.id==='patient-profile'){const p=records('patient-import-profiles').find(p=>p.id===target.value);mapping=p?{...p.mapping}:guessMapping(sections[selectedSheet].rows[sections[selectedSheet].header]);if(p)profileName=p.name;mappingControls();preview();return true}
   if(target.id==='patient-ref-sheet'){refSheet=Number(target.value);if(refSheet>=0)refMapping=referenceGuess(sections[refSheet]);mappingControls();preview();return true}
   if(target.id==='patient-file'){
-   const current=++request,f=target.form,file=target.files?.[0],workspace=data();pending=null;document.querySelector('[data-form="patient-upload"] button.primary').disabled=true;document.getElementById('patient-mapping').innerHTML='';const area=document.getElementById('patient-preview');area.textContent='Membaca file…';
+   previewRequest++;const current=++request,f=target.form,file=target.files?.[0],workspace=data();pending=null;document.querySelector('[data-form="patient-upload"] button.primary').disabled=true;document.getElementById('patient-mapping').innerHTML='';const area=document.getElementById('patient-preview');area.textContent='Membaca file…';
    try{const sheets=patientSheets(await readPatientDocument(file,p=>{if(current===request&&f.isConnected)area.textContent=p.message;}));if(current!==request||!f.isConnected||workspace!==data())return true;if(!sheets.length)throw Error('Tidak ada sheet data.');fileName=file.name;sections=sheets;refSheet=sections.findIndex(s=>norm(s.name)==='ref');if(refSheet>=0)refMapping=referenceGuess(sections[refSheet]);const raw=sections.findIndex(s=>norm(s.name)==='raw');chooseSheet(raw>=0?raw:sections.reduce((best,s,i)=>Object.values(guessMapping(s.rows[s.header]||[])).filter(v=>v>=0).length>Object.values(guessMapping(sections[best].rows[sections[best].header]||[])).filter(v=>v>=0).length?i:best,0));}
    catch(e){if(current===request&&f.isConnected)area.textContent=e.message}return true;
   }

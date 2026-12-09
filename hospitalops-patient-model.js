@@ -40,12 +40,12 @@ export function parsePatientReferences(section,config=referenceGuess(section)){
 }
 export function enrichPatientSources(rows,references){const map=new Map(references.map(r=>[matchKey(r.unit),r.category]));return rows.map(r=>{const out=[...r];out[7]=map.get(matchKey(r[8]))||sourceCategory(r[28]?.sourceInput||r[7]);return out})}
 export function applies(field,row){return (!field.category||sourceCategory(row[7])===sourceCategory(field.category))&&(!field.unitContains||matchKey(row[8]).includes(matchKey(field.unitContains)))&&(!field.payerType||matchKey(row[13])===matchKey(field.payerType))}
-export function parseMappedPatients(section,mapping,{sources=[],payers=[],fields=[]}={}){
+export function parseMappedPatients(section,mapping,{sources=[],payers=[],fields=[],startRow=section.header+1,endRow=section.rows.length}={}){
  const errors=[],rows=new Map(),custom=[],sourceMap=new Map(sources.map(r=>[matchKey(r.unit),r.category])),payerMap=new Map(payers.map(r=>[matchKey(r.name),r.type]));let summaries=0,duplicates=0,conflicts=0;
  const must=['name','registration','admitted','unit'];for(const k of must)if(!(Number(mapping[k])>=0))errors.push('Pemetaan wajib belum dipilih: '+mappingFields.find(f=>f[0]===k)[1]+'.');
  const chosen=Object.entries(mapping).filter(([k,v])=>!k.startsWith('custom:')&&Number(v)>=0);const reused=chosen.filter((a,i)=>chosen.some((b,j)=>j<i&&Number(b[1])===Number(a[1])));if(reused.length)errors.push('Satu kolom sumber dipetakan ke beberapa komponen. Periksa pemetaan.');
  if(errors.length)return {rows:[],errors,custom,summaries,duplicates,conflicts:errors.length};
- for(let i=section.header+1;i<section.rows.length;i++){
+ for(let i=startRow;i<Math.min(endRow,section.rows.length);i++){
   const raw=section.rows[i];if(raw.every(v=>!clean(v)))continue;const get=k=>{const col=Number(mapping[k]);return col>=0?(['rm','registration','sep','policy'].includes(k)?section.cellText?.[i]?.[col]??raw[col]:raw[col])??'':''};
   if(/^(grand\s*total|total|subtotal|jumlah)(\b|$)/i.test(clean(get('number')))){summaries++;continue}
   if(norm(get('registration'))===norm(section.rows[section.header][mapping.registration]))continue;
@@ -63,4 +63,20 @@ export function parseMappedPatients(section,mapping,{sources=[],payers=[],fields
 }
 export function coerceFieldValue(f,v){if(v===null||v===undefined||clean(v)==='')return null;const t=clean(v);if(f.type==='number'){const n=patientAmount(v);if(n===null)throw Error('gunakan angka');return n}if(f.type==='date'){const d=patientDate(v);if(!d)throw Error('tanggal tidak valid');return d}if(f.type==='checkbox'){if(typeof v==='boolean')return v;if(['1','true','ya','yes'].includes(t.toLowerCase()))return true;if(['0','false','tidak','no'].includes(t.toLowerCase()))return false;throw Error('gunakan Ya / Tidak')}
  if(f.type==='select'&&f.procedureDerived&&(Array.isArray(v)||t.includes(';'))){const values=Array.isArray(v)?v:t.split(';').map(clean);if(values.some(x=>!(f.options||[]).includes(x)))throw Error('pilihan tidak tersedia');return [...new Set(values)]}if(f.type==='select'&&!(f.options||[]).includes(t))throw Error('pilih nilai dalam daftar');if(f.type==='multiselect'){const a=Array.isArray(v)?v:t.split(';').map(clean);if(a.some(x=>!(f.options||[]).includes(x)))throw Error('pilihan tidak tersedia');return [...new Set(a)]}if(t.length>2000)throw Error('maksimal 2.000 karakter');return t;
+}
+
+// Yield validation between small batches without copying the complete sheet.
+export async function parseMappedPatientsAsync(section,mapping,options={},progress=()=>true){
+ const unique=new Map(),custom=[],errors=[];let duplicates=0,summaries=0,conflicts=0;
+ for(let start=section.header+1;start<section.rows.length;start+=500){
+  if(progress(start,section.rows.length)===false)return null;
+  const part=parseMappedPatients(section,mapping,{...options,startRow:start,endRow:start+500});
+  for(const error of part.errors)errors.push(error);duplicates+=part.duplicates;summaries+=part.summaries;conflicts+=part.conflicts;
+  const accepted=new Set();
+  for(const row of part.rows){const id=visitKey(row),old=unique.get(id);if(old){duplicates++;if(JSON.stringify(old.slice(1))!==JSON.stringify(row.slice(1))){conflicts++;errors.push('Registrasi dan unit sama dengan data berbeda pada batch baris '+(start+1)+'.');}}else{unique.set(id,row);accepted.add(id);}}
+  for(const item of part.custom)if(accepted.has(visitKey(item.row)))custom.push(item);
+  if(part.conflicts&&!part.rows.length&&start===section.header+1)return part;
+  await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ return {rows:[...unique.values()],custom,errors,duplicates,summaries,conflicts,format:'mapped'};
 }

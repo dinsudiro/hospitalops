@@ -1,6 +1,6 @@
 const collator=new Intl.Collator('id-ID',{numeric:true,sensitivity:'base'});
 const months={jan:1,januari:1,feb:2,februari:2,mar:3,maret:3,apr:4,april:4,mei:5,jun:6,juni:6,jul:7,juli:7,agu:8,agt:8,agustus:8,sep:9,september:9,okt:10,oktober:10,nov:11,nop:11,november:11,des:12,desember:12};
-function sortValue(value){
+export function prepareSortValue(value){
  if(value===null||value===undefined||String(value).trim()===''||/^[-–—]$/.test(String(value).trim()))return null;
  if(typeof value==='number')return Number.isFinite(value)?value:null;
  const text=String(value).trim(),month=text.match(/^([a-z]+)\s*(\d{4})$/i),date=text.match(/^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/i);
@@ -15,7 +15,9 @@ function sortValue(value){
  return text;
 }
 export function compareSortValues(a,b,descending=false){
- const left=sortValue(a),right=sortValue(b);
+ return comparePreparedSortValues(prepareSortValue(a),prepareSortValue(b),descending);
+}
+export function comparePreparedSortValues(left,right,descending=false){
  if(left===null||right===null)return left===right?0:left===null?1:-1;
  const delta=typeof left==='number'&&typeof right==='number'?left-right:collator.compare(String(left),String(right));
  return descending?-delta:delta;
@@ -71,5 +73,6 @@ export function installTableSorting({context,customSort,scope}){
   if(customSort(table,column,state.descending)){enhance();const next=[...document.querySelectorAll('table')].find(t=>t.dataset.sortKey===tableKey);next?.querySelector('[data-table-sort="'+column+'"]')?.focus({preventScroll:true});if(next?.closest('.tablewrap'))next.closest('.tablewrap').scrollLeft=scrollLeft;return}
   delete table.dataset.sortApplied;apply(table,state);
  },true);
- const observer=new MutationObserver(enhance);observer.observe(document.body,{childList:true,subtree:true});enhance();
+ let scheduled=false;const schedule=()=>{if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;enhance();});};
+ const observer=new MutationObserver(schedule);observer.observe(document.body,{childList:true,subtree:true});enhance();
 }

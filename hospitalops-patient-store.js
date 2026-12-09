@@ -1,4 +1,4 @@
-import {visitKey,hashKey,clean} from './hospitalops-patient-model.js?v=20261125-flex1';
+import {visitKey,hashKey,clean} from './hospitalops-patient-model.js?v=20261209-smooth1';
 
 // Older imports used different bucket hashes. Identity belongs to the visit,
 // never to the bucket containing it. Prefer the expanded source on legacy reads.

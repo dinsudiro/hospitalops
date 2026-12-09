@@ -1,25 +1,26 @@
+import {memoizeBounded,delayedTask} from './runtut-performance.js?v=20261209-smooth1';
 import {installRuntutUI} from './runtut-ui.js?v=20261206-runtut1';
 import {createAccountsUI} from './hospitalops-accounts.js?v=20261206-managed1';
 import {validateAuthForm,authErrorMessage,authCallbackIssue,cleanAuthUrl} from './hospitalops-auth.js?v=20261209-rows1';
-import {installTableSorting} from './hospitalops-table-sort.js?v=20261121-sortcards1';
-import {createDispositions} from './hospitalops-dispositions.js?v=20261121-sortcards1';
-import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261206-growth1';
-import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261202-revenuezero1';
-import {createGrowth} from './runtut-growth.js?v=20261209-rows1';
-import {createDirectory} from './hospitalops-directory.js?v=20261206-growth1';
-import {createWorkspace} from './hospitalops-workspace.js?v=20261206-growth1';
-import {createTeam} from './hospitalops-team.js?v=20261209-rows1';
-import {createTargets} from './hospitalops-targets.js?v=20261206-careclass1';
-import {createVisuals} from './hospitalops-visuals.js?v=20261209-rows1';
-import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261209-rows1';
-import {createAnalysisScope} from './hospitalops-analysis-scope.js?v=20261209-rows1';
-import {createPatients} from './hospitalops-patients.js?v=20261209-rows1';
+import {installTableSorting} from './hospitalops-table-sort.js?v=20261209-smooth1';
+import {createDispositions} from './hospitalops-dispositions.js?v=20261209-smooth1';
+import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261209-smooth1';
+import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261209-smooth1';
+import {createGrowth} from './runtut-growth.js?v=20261209-smooth1';
+import {createDirectory} from './hospitalops-directory.js?v=20261209-smooth1';
+import {createWorkspace} from './hospitalops-workspace.js?v=20261209-smooth1';
+import {createTeam} from './hospitalops-team.js?v=20261209-smooth1';
+import {createTargets} from './hospitalops-targets.js?v=20261209-smooth1';
+import {createVisuals} from './hospitalops-visuals.js?v=20261209-smooth1';
+import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261209-smooth1';
+import {createAnalysisScope} from './hospitalops-analysis-scope.js?v=20261209-smooth1';
+import {createPatients} from './hospitalops-patients.js?v=20261209-smooth1';
 import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
- createOrganization, joinOrganization, grantManager, loadOrganization, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
-} from './supabase-client.js?v=20261209-rows1';
+ createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
+} from './supabase-client.js?v=20261209-smooth1';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -44,7 +45,11 @@ const mod=id=>[...modules,...data().custom].find(m=>m[0]===id);
 const canAdmin=()=>['owner','manager'].includes(state.workspace?.role);
 const staffMenus=['my-workspace','patients','partners','directory','calendar','tasks','pipeline','pks','events','pkrs','mcu','promo'];
 const allowed=m=>m&&!data().disabled.includes(m[0])&&(canAdmin()||staffMenus.includes(m[0]));
-const records=id=>data().records[id]||[];
+const emptyRecords=Object.freeze([]);
+const records=id=>data().records[id]||emptyRecords;
+let projectionToken={};
+const invalidateProjections=()=>{projectionToken={};};
+const projectionRevision=()=>projectionToken;
 function currentDate(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
 const fixedDate=currentDate();
 function dateWindow(){
@@ -68,15 +73,21 @@ const initials=(s)=>s.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase(
 function toast(msg){const box=document.querySelector('#toast');box.hidden=false;box.textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.hidden=true,3200)}
 function button(label,action,ic='',primary=false){return '<button type="button" class="btn '+(primary?'primary':'')+'" '+action+'>'+ (ic?icon(ic):'')+esc(label)+'</button>'}
 function pill(s){return '<span class="pill '+(['Proposal','Negosiasi','Diproses'].includes(s)?'warn':['Terjadwal','Prospek','Kualifikasi'].includes(s)?'neutral':'')+'">'+esc(s)+'</span>'}
-function goto(id){if(!allowed(mod(id)))return;page=id;query='';statusFilter='';patientFilters={};document.querySelector('#sidebar').classList.remove('open');render();window.scrollTo(0,0)}
+function goto(id){if(!allowed(mod(id)))return;if(page==='visuals'&&id!=='visuals')visuals.release?.();page=id;query='';statusFilter='';patientFilters={};document.querySelector('#sidebar').classList.remove('open');render();window.scrollTo(0,0)}
 function nav(id){return 'data-nav="'+esc(id)+'"'}
+let chromeKey='';
 function render(){
+  const nextChrome=[org().id,org().name,org().role,page,projectionToken];
+  const updateChrome=!chromeKey||nextChrome.some((v,i)=>v!==chromeKey[i]);
+  if(updateChrome){chromeKey=nextChrome;
   const visible=[...modules,...data().custom].filter(allowed).filter(m=>canAdmin()||m[0]==='my-workspace');
   const groups=[...new Set(visible.map(m=>m[3]))];
   document.querySelector('#sidebar').innerHTML='<div class="brand"><span class="logo"><img src="./runtut.svg" alt=""></span><div>runtut</div></div><button class="org" data-action="org"><span class="orgmark">'+initials(org().name)+'</span><span>'+esc(org().name)+'<small>Organisasi</small></span>'+icon('chev')+'</button><nav>'+groups.map(g=>'<span class="navlabel">'+esc(g.toUpperCase())+'</span>'+visible.filter(m=>m[3]===g).map(m=>'<button class="navbtn '+(page===m[0]?'active':'')+'" '+nav(m[0])+(page===m[0]?' aria-current="page"':'')+'>'+icon(m[2])+esc(m[1])+'</button>').join('')).join('')+(!canAdmin()?'<button class="navbtn" data-action="org">Akun &amp; Organisasi</button>':'')+'</nav><footer><div class="person"><span class="avatar" aria-hidden="true">'+initials(accountName())+'</span><span>'+esc(accountName())+'<small>'+esc(accountRole())+'</small></span></div></footer>';
   document.querySelector('#topbar').innerHTML='<button class="iconbtn mobile" data-action="menu" aria-label="Buka menu">'+icon('menu')+'</button><div class="bread"><span>'+esc(org().name)+'</span><span>/</span><strong>'+esc(mod(page)[1])+'</strong></div><div class="tools"><span class="badge"><i class="dot"></i> Supabase</span><button class="iconbtn" data-action="notifications" aria-label="Pengaturan notifikasi">'+icon('bell')+'</button></div>';
+  }
   const content=document.querySelector('#content');
   const views={'analysis-scope':analysisScope.view,ucc:growth.uccView,'b2b-insights':growth.rfmView,accounts:accountAdmin.view,overview,'my-workspace':workspace.view,'workspace-team':team.view,patients:patientData.view,directory:()=>directory.view()+patientFields.sourcesPanel(),'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
+  if(patientPages.has(page)&&!org().patientsReady){content.innerHTML=heading(mod(page)[1],'')+'<section class="panel card" role="status"><p>'+esc(org().patientLoadError||org().patientProgress||'Memuat data pasien…')+'</p>'+ (org().patientLoadError?button('Coba lagi','data-patient-retry="true"'):'')+'</section>';return;}
   content.innerHTML=(['overview','my-workspace','workspace-team','targets','partners','visuals','b2b-insights','ucc','analysis','report'].includes(page)?analysisScope.banner(page==='visuals'&&visuals.includesExcluded()):'')+(views[page]||recordView)();applyAccess();
 }
 function heading(title,sub,actions='',tag=''){return '<div class="heading"><div>'+(tag?'<div class="eyebrow">'+esc(tag)+'</div>':'')+'<h1>'+esc(title)+'</h1><p class="sub">'+esc(sub)+'</p></div><div class="actions">'+actions+'</div></div>'}
@@ -277,19 +288,23 @@ const modal=document.querySelector('#modal');
 const labTariffs=createLabTariffs({records,data,heading,panel,button,table,esc,label,input,select,show,form,money,unique,page:()=>page,examOptions:()=>patientFields.labField().options});
 const directory=createDirectory({pendingEntries:()=>growth.referenceCandidates(),filterPanel:()=>growth.filterPanel(),matches:name=>growth.matches(name),badge:name=>growth.badge(name),records,data,heading,panel,button,table,esc,label,input,show,form,
  wide:()=>modal.classList.add('lead-dialog'),labPanel:labTariffs.referencePanel,enrichLab:rows=>patientFields.enrichLab(labTariffs.enrich(rows))});
+const directoryProjection=memoizeBounded((rows,token)=>directoryUncached(rows),1),directoryUncached=directory.patients;
+directory.patients=rows=>directoryProjection(rows,projectionToken);
 function patientFieldsDisplay(v){return v===null||v===undefined?'—':Array.isArray(v)?v.join('; '):typeof v==='boolean'?v?'Ya':'Tidak':String(v)}
 const analysisScope=createAnalysisScope({records,data,rows:()=>directory.patients(patientData.all()),references:directory.entries,heading,panel,button,esc,show,form,money,unique,isManager:canAdmin,actor:()=>currentUser?.email||previewRole});
 const analysisRows=()=>patientFields.hydrate(analysisScope.filter(directory.patients(patientData.all())));
-const patientData=createPatients({pendingUpload:()=>!!state.workspace?.uploadPending,analysisFilter:analysisScope.filter,records,data,heading,panel,button,table,esc,show,form,fmt,money,options,unique,enrich:directory.patients,previewEnrich:labTariffs.enrich,customFields:()=>patientFields.fields(),readCustom:(r,f)=>f?patientFields.valueFor(r,f):null,formatCustom:patientFieldsDisplay,writeCustomBatch:items=>patientFields.putBatch(items),putReferences:directory.put,references:directory.entries,detail:row=>patientFields.detail(row),actor:()=>currentUser?.email||previewRole,
+const patientData=createPatients({revision:projectionRevision,pendingUpload:()=>!!state.workspace?.uploadPending,analysisFilter:analysisScope.filter,records,data,heading,panel,button,table,esc,show,form,fmt,money,options,unique,enrich:directory.patients,previewEnrich:labTariffs.enrich,customFields:()=>patientFields.fields(),readCustom:(r,f)=>f?patientFields.valueFor(r,f):null,formatCustom:patientFieldsDisplay,writeCustomBatch:items=>patientFields.putBatch(items),putReferences:directory.put,references:directory.entries,detail:row=>patientFields.detail(row),actor:()=>currentUser?.email||previewRole,
   demo:false,wide:()=>modal.classList.add('lead-dialog')});
 const patientFields=createPatientFields({analysisFilter:analysisScope.filter,contributionAction:row=>team.patientAction(row)+growth.patientCard(row),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,fmt,unique,rows:()=>directory.patients(patientData.all()),labAutomatic:row=>labTariffs.enrich([row])[0][14],labExplain:labTariffs.explain,goto,close:()=>modal.close(),actor:()=>currentUser?.email||previewRole,wide:()=>modal.classList.add('lead-dialog')});
-const team=createTeam({analysisFilter:analysisScope.filter,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,goto,toast,scope:()=>state.workspace?.id||'',actor:()=>currentUser?.email||previewRole,isManager:()=>['owner','manager','director'].includes(state.workspace?.role),currentUser:()=>currentUser?{id:currentUser.id,email:currentUser.email,name:currentUser.user_metadata?.full_name||currentUser.user_metadata?.name}:null,demo:false,page:()=>page,patientDetail:row=>row&&patientFields.detail(row),wide:()=>modal.classList.add('lead-dialog')});
-const growth=createGrowth({demo:false,heading,records,data,esc,button,panel,table,label,input,select,form,show,money,team,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),patient:row=>patientFields.detail(row),isManager:()=>['owner','manager','director'].includes(state.workspace?.role),actor:()=>currentUser?.email||'Pengguna',analysisFilter:analysisScope.filter,currentPic:()=>team.currentPic(),render,toast,wide:()=>modal.classList.add('lead-dialog')});
+const hydrateUncached=patientFields.hydrate,hydrateProjection=memoizeBounded((rows,token)=>hydrateUncached(rows),2);
+patientFields.hydrate=rows=>hydrateProjection(rows,projectionToken);
+const team=createTeam({revision:projectionRevision,analysisFilter:analysisScope.filter,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,goto,toast,scope:()=>state.workspace?.id||'',actor:()=>currentUser?.email||previewRole,isManager:()=>['owner','manager','director'].includes(state.workspace?.role),currentUser:()=>currentUser?{id:currentUser.id,email:currentUser.email,name:currentUser.user_metadata?.full_name||currentUser.user_metadata?.name}:null,demo:false,page:()=>page,patientDetail:row=>row&&patientFields.detail(row),wide:()=>modal.classList.add('lead-dialog')});
+const growth=createGrowth({revision:projectionRevision,demo:false,heading,records,data,esc,button,panel,table,label,input,select,form,show,money,team,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),patient:row=>patientFields.detail(row),isManager:()=>['owner','manager','director'].includes(state.workspace?.role),actor:()=>currentUser?.email||'Pengguna',analysisFilter:analysisScope.filter,currentPic:()=>team.currentPic(),render,toast,wide:()=>modal.classList.add('lead-dialog')});
 const workspace=createWorkspace({ucc:scope=>growth.uccView(scope),team,records,rows:analysisRows,scope:()=>state.workspace?.id||'',org:()=>org().name,demo:false,esc,button,panel,table,money,heading,render,today:()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),stage:r=>b2b.stage(r),patient:r=>patientFields.detail(r),partner:id=>partnerPatients.detailByKey(id),pipeline:id=>b2b.detailById(id),agreement:id=>{operations.click({ops:'detail',opsId:id});modal.classList.add('lead-dialog')},record:(module,id)=>{if(canAdmin())return edit(module,id);const r=records(module).find(r=>r.id===id);if(r)show(r.name,'<dl>'+[['PIC',r.owner||r.assignee||'Belum ditentukan'],['Tanggal',r.date||'—'],['Deadline',r.deadline||'—'],['Status',r.status||'—'],['Hasil / Catatan',r.note||'—']].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>')}});
 
 const accountAdmin=createAccountsUI({heading,panel,button,table,label,input,select,esc,show,form,api:manageStaffAccounts,scope:()=>state.workspace?.id||'',role:()=>state.workspace?.role,staff:team.staff,render});
-const targets=createTargets({rows:analysisRows,customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,patientDetail:row=>row&&patientFields.detail(row),scope:()=>state.workspace?.id||'',actor:()=>currentUser?.email||previewRole,wide:()=>modal.classList.add('lead-dialog')});
-const visuals=createVisuals({scopeRows:analysisScope.filter,render,patientDetail:row=>row&&patientFields.detail(row),rows:()=>growth.analyticsRows(patientFields.hydrate(directory.patients(patientData.all()))),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,money,unique,
+const targets=createTargets({revision:projectionRevision,rows:analysisRows,customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,patientDetail:row=>row&&patientFields.detail(row),scope:()=>state.workspace?.id||'',actor:()=>currentUser?.email||previewRole,wide:()=>modal.classList.add('lead-dialog')});
+const visuals=createVisuals({isActive:()=>page==='visuals',scopeRows:analysisScope.filter,render,patientDetail:row=>row&&patientFields.detail(row),enrichSegments:rows=>growth.analyticsRows(rows),rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,money,unique,
  wide:()=>modal.classList.add('lead-dialog')});
 const partnerPatients=createPartnerPatients({filterPanel:()=>growth.filterPanel(),matches:name=>growth.matches(name),badge:name=>growth.badge(name),marketingAccounts:team.staff,rows:()=>analysisScope.filter(directory.patients(patientData.all())),profiles:()=>records('partners'),data,workspaceKey:()=>state.workspace?.id,
  heading,panel,button,table,esc,fmt,money,options,show,label,input,select,form,
@@ -392,17 +407,23 @@ function accountView(mode){
   gate.innerHTML=brand+'<h1>'+title+'</h1><p class="sub">'+intro+'</p><form class="form" data-form="'+mode+'">'+fields+status+'<button type="submit" class="btn primary">'+(isReset?'Kirim tautan pemulihan':isResend?'Kirim ulang verifikasi':isRegister?'Daftar akun':'Masuk')+'</button></form><div class="actions">'+(mode==='login'?button('Lupa kata sandi','data-account="password"'):button('Kembali ke login','data-account="login"'))+'</div><p class="auth-demo-link"><a href="./demo.html">Jelajahi demo runtut</a></p>';
 }
 function cloudError(error){const message=authErrorMessage(error),target=modal.open?modal.querySelector('#cloudError'):gate.querySelector('#accountError');if(target&&(!gate.hidden||modal.open)){target.textContent=message;return;}if(shell.hidden){gate.innerHTML='<h1>runtut</h1><p role="alert">'+esc(message)+'</p>'+button('Coba lagi','data-account="retry"')+button('Kembali ke login','data-account="login"');}else toast(message);}
-function clearWorkspace(){document.body.dataset.access='';state={org:null,orgs:[],workspace:null};modal.close();for(const id of ['sidebar','topbar','content'])document.getElementById(id).replaceChildren();}
+function clearWorkspace(){visuals.release?.();invalidateProjections();document.body.dataset.access='';state={org:null,orgs:[],workspace:null};modal.close();for(const id of ['sidebar','topbar','content'])document.getElementById(id).replaceChildren();}
+const patientPages=new Set(['overview','patients','my-workspace','workspace-team','targets','visuals','partners','directory','analysis-scope','b2b-insights','ucc','pks','referrals','analysis','report']);
+function warmPatients(workspace){
+ workspace.patientLoadError='';
+ return loadOrganizationPatients(workspace,p=>{workspace.patientProgress='Memuat pasien '+p.loaded.toLocaleString('id-ID')+' / '+p.total.toLocaleString('id-ID')+'…';if(state.workspace===workspace&&patientPages.has(page)&&!workspace.patientsReady){const status=document.querySelector('#content [role=status] p');if(status)status.textContent=workspace.patientProgress;}}).then(()=>{if(state.workspace===workspace){invalidateProjections();render();}}).catch(error=>{if(state.workspace===workspace){workspace.patientLoadError=authErrorMessage(error);render();}});
+}
 async function openOrganization(id){
   const user=currentUser;
-  const loaded=await loadOrganization(id,user.uid);
+  const loaded=await loadOrganization(id,user.uid,0,{deferPatients:true});
   if(currentUser!==user)return;
   modal.close();
   state.org=id;
-  state.workspace=loaded;
+  state.workspace=loaded;invalidateProjections();
   gate.hidden=true;
   shell.hidden=false;
   if(canAdmin())reset();else goto('my-workspace');
+  void warmPatients(loaded);
 }
 async function refreshAccount(user){
   currentUser=user;
@@ -475,6 +496,7 @@ async function handleAccount(form,values){
 
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b||working)return;
+ if(b.dataset.patientRetry){void warmPatients(state.workspace);return;}
  if(b.dataset.staff){await accountAdmin.click(b.dataset.staff);return;}
  if(b.dataset.openOrg||b.dataset.account){
   working=true;
@@ -522,7 +544,8 @@ document.addEventListener('click',async e=>{
   calendarMonth=new Date(Date.UTC(y,m-1+Number(b.dataset.month),1)).toISOString().slice(0,7);render();
  }
 });
-document.addEventListener('input',e=>{
+const queueSearch=delayedTask(220),queueVisual=delayedTask(260);
+function handleAppInput(e){
  if(e.target.hasAttribute('data-procedure-name')){patientFields.change(e.target);return}
  if(!state.workspace)return;
  if(['ops-pks','disposition-save'].includes(e.target.form?.dataset.form)&&e.target.id!=='source-document')e.target.dataset.edited='true';
@@ -540,6 +563,12 @@ document.addEventListener('input',e=>{
  if(e.target.name==='email'||e.target.name==='enabled'){
   const f=e.target.form;if(f?.dataset.form==='email')f.elements.email.required=f.elements.enabled.checked;
  }
+}
+document.addEventListener('input',e=>{
+ const t=e.target,source=state.workspace;
+ const search=t.matches?.('#patients-query,#directory-query,#partner-patients-query,#partner-detail-query,#b2b-query,#disposition-search,[data-workspace-filter=search],[data-team-search],[data-growth-control=query]');
+ if(search||t.form?.dataset.form==='visual-save'){(search?queueSearch:queueVisual)(()=>{if(source===state.workspace&&t.isConnected)handleAppInput({target:t});});return;}
+ handleAppInput(e);
 });
 document.addEventListener('change',async e=>{
  if(!state.workspace)return;
@@ -556,12 +585,13 @@ document.addEventListener('change',async e=>{
  if(t.id==='statusFilter'){statusFilter=t.value;document.querySelector('#recordResults').innerHTML=recordResults()}
  if(t.dataset.patientFilter){patientFilters[t.dataset.patientFilter]=t.value;render();document.querySelector('[data-patient-filter="'+t.dataset.patientFilter+'"]')?.focus()}
  if(t.dataset.toggleModule&&state.workspace){
+  if(!state.workspace.patientsReady){t.checked=!t.checked;toast('Tunggu pemuatan pasien selesai sebelum menyimpan.');return;}
   if(working){t.checked=!t.checked;return}
-  const workspace=state.workspace,before=structuredClone(data()),id=t.dataset.toggleModule;
+  const workspace=state.workspace,before=structuredClone(data()),id=t.dataset.toggleModule;invalidateProjections();
   data().disabled=t.checked?data().disabled.filter(x=>x!==id):[...data().disabled,id];
   working=true;
   try{await saveChanges(workspace,before);toast(t.checked?'Modul diaktifkan.':'Modul dinonaktifkan.')}
-  catch(error){workspace.data=before;cloudError(error)}
+  catch(error){workspace.data=before;invalidateProjections();cloudError(error)}
   finally{working=false;if(state.workspace===workspace){render();document.querySelector('[data-toggle-module="'+id+'"]')?.focus()}}
  }
 });
@@ -577,19 +607,21 @@ document.addEventListener('submit',async e=>{
  }
  const workspace=state.workspace;
  if(!workspace)return;
+ if(!workspace.patientsReady){cloudError(Error('Data pasien masih dimuat. Tunggu sampai selesai sebelum menyimpan perubahan.'));return;}
  if(!canAdmin()&&!['team-pic-request','team-pic-transition','growth-ucc-partner','growth-ucc-mou','growth-ucc-patient','growth-ucc-claim-new','growth-ucc-claim-confirm'].includes(kind)){cloudError(new Error('Perubahan data ini hanya untuk Administrator atau Manager.'));return;}
- const before=structuredClone(data());
+ const before=structuredClone(data());invalidateProjections();
  if(kind==='activity'){edit(v.module);return}
  if(kind==='analysis-scope-save'||kind.startsWith('growth-')||kind==='disposition-save'||kind.startsWith('partner-')||kind.startsWith('lab-tariff-')||kind.startsWith('directory-')||kind.startsWith('visual-')||kind.startsWith('target-')||kind.startsWith('team-')||kind.startsWith('patient-')||kind.startsWith('b2b-')||['ops-pks','ops-pks-link','ops-referral','ops-import'].includes(kind)){
   working=true;
   const submit=f.querySelector('button.primary');submit.disabled=true;
   try{
    const result=await (kind==='analysis-scope-save'?analysisScope:kind.startsWith('growth-')?growth:kind==='disposition-save'?dispositions:kind.startsWith('partner-')?partnerPatients:kind.startsWith('lab-tariff-')?labTariffs:kind.startsWith('directory-')?directory:kind.startsWith('visual-')?visuals:kind.startsWith('target-')?targets:kind.startsWith('team-')?team:['patient-upload','patient-undo'].includes(kind)?patientData:kind.startsWith('patient-')?patientFields:kind.startsWith('b2b-')?b2b:operations).mutate(f,v);
+   invalidateProjections();
    if(result.pending)return;
    await saveChanges(workspace,before,{resumable:kind==='patient-upload',patientCount:result.uploadCount||0,onProgress:uploadProgress});
    if(state.workspace!==workspace)return;
    modal.close();goto(page==='my-workspace'?'my-workspace':result.page);if(result.patientKey)patientFields.detailByKey(result.patientKey);if(result.partnerKey)partnerPatients.detailByKey(result.partnerKey);if(result.opportunityId)b2b.detailById(result.opportunityId);toast(result.message);
-  }catch(error){workspace.data=before;if(state.workspace===workspace){if(workspace.uploadPending)render();cloudError(error)}}
+  }catch(error){workspace.data=before;invalidateProjections();if(state.workspace===workspace){if(workspace.uploadPending)render();cloudError(error)}}
   finally{working=false;submit.disabled=false}
   return;
  }
@@ -653,7 +685,7 @@ document.addEventListener('submit',async e=>{
   if(newModule)goto(newModule);
   else render();
   toast('Perubahan tersimpan.');
- }catch(error){workspace.data=before;if(state.workspace===workspace){if(workspace.uploadPending)render();cloudError(error)}}
+ }catch(error){workspace.data=before;invalidateProjections();if(state.workspace===workspace){if(workspace.uploadPending)render();cloudError(error)}}
  finally{working=false;f.querySelector('button[type="submit"],button.primary').disabled=false}
 });
 accountView('loading');

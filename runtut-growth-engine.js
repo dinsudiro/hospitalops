@@ -1,5 +1,5 @@
 import {patientRevenue} from './hospitalops-patient-metrics.js';
-import {patientDate,visitKey,patientKey} from './hospitalops-patient-model.js';
+import {patientDate,visitKey,patientKey} from './hospitalops-patient-model.js?v=20261209-smooth1';
 export const key=v=>String(v??'').trim().replace(/\s+/g,' ').toLocaleLowerCase('id-ID');
 export const segments=['Champion','Loyal','Potential','Need Attention','Lost'];
 export const rfmDefaults={months:12,recentDays:60,lostDays:180,activeMonths:3,medium:5000000,high:20000000};

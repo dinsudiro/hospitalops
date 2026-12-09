@@ -1,7 +1,8 @@
+import {memoizeBounded} from './runtut-performance.js?v=20261209-smooth1';
 import {procedureNames,resolveProcedures,sameProcedures,procedureValue,validateProcedureCatalog} from './runtut-procedures.js?v=20261206-procedure1';
 import {info} from './runtut-ui.js?v=20261206-runtut1';
 import {patientRevenue,patientRevenueSource} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
-import {clean,matchKey,sourceCategories,sourceCategory,patientKey,visitKey,hashKey,applies,coerceFieldValue,patientDate} from './hospitalops-patient-model.js?v=20261206-procedure1';
+import {clean,matchKey,sourceCategories,sourceCategory,patientKey,visitKey,hashKey,applies,coerceFieldValue,patientDate} from './hospitalops-patient-model.js?v=20261209-smooth1';
 export const patientExtraModules=['analysis-scope','analysis-scope-log','ucc-mou-files','ucc-partners','ucc-referrals','ucc-claims','b2b-rfm-settings','b2b-rfm-overrides','b2b-rfm-snapshots','patient-extra-buckets','patient-programs','patient-control-logs','patient-change-log','patient-treatment-directory','team-members','team-allocations','team-allocation-log','team-target-plans','team-settings-log','team-pic-requests'];
 export const labFieldId='patient-lab-exam';
 const defaultLabField={id:labFieldId,label:'Jenis Pemeriksaan Lab',type:'select',scope:'visit',category:'',unitContains:'LAB',payerType:'',options:['Mikro','PA'],order:50,required:false,active:true,automatic:true,searchable:true};
@@ -21,13 +22,15 @@ export function patientJourney(rows,anchorKey='',today=new Intl.DateTimeFormat('
 }
 export function createPatientFields(ui){
  const {records,data,heading,panel,button,table,label,input,select,options,esc,show,form,fmt,unique}=ui;
- const fields=()=>[...(!records('patient-field-definitions').some(f=>f.id===labFieldId)?[{...defaultLabField,options:[...defaultLabField.options]}]:[]),...records('patient-field-definitions')];
+ const fieldsCached=memoizeBounded(list=>[...(!list.some(f=>f.id===labFieldId)?[{...defaultLabField,options:[...defaultLabField.options]}]:[]),...list],1);
+ const fields=()=>fieldsCached(records('patient-field-definitions'));
  const labField=()=>fields().find(f=>f.id===labFieldId);
  const storedValue=(row,field,programId='')=>valueIndex().get(extraEntity(field,row,programId))?.values?.[field.id]??null;
  function automaticLab(row){const f=labField();if(f.deleted||f.active===false||f.automatic===false||!applies(f,row))return null;const value=ui.labAutomatic?.(row)??row[14];return f.options.find(option=>matchKey(option)===matchKey(value))??null;}
  function labExplanation(row){const rule=ui.labExplain?.(row);if(!rule)return '';const f=labField();if(f.automatic===false)return '<p class="sub">Pengisian otomatis dinonaktifkan pada pengaturan custom field.</p>';const missingOption=rule.matched&&!f.options.some(o=>matchKey(o)===matchKey(rule.exam));return '<p class="sub" role="status">'+esc(rule.message||rule.reason)+(missingOption?' '+esc('Aturan menghasilkan '+rule.exam+', tetapi nilai tersebut belum ada dalam pilihan custom field. Tambahkan melalui Pengaturan Field & Formulir.'):'')+'</p>'+act('Atur tarif lab B2B','tariffs');}
  const labOrigin=row=>storedValue(row,labField())!==null?'Manual / impor':'Otomatis';
- const active=()=>fields().filter(f=>!f.deleted&&f.active!==false).sort((a,b)=>Number(a.order)-Number(b.order));
+ const activeCached=memoizeBounded(list=>list.filter(f=>!f.deleted&&f.active!==false).sort((a,b)=>Number(a.order)-Number(b.order)),1);
+ const active=()=>activeCached(fields());
  const all=()=>ui.rows();
  const rowByKey=key=>all().find(r=>visitKey(r)===key);
  const actor=()=>ui.actor?.()||'Manager';

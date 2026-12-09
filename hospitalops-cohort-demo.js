@@ -1,4 +1,4 @@
-import {parseDirectory,directoryRecords} from './hospitalops-directory.js';
+import {parseDirectory,directoryRecords} from './hospitalops-directory.js?v=20261209-smooth1';
 import {norm,parseDate,readDocument} from './hospitalops-import.js';
 
 const required=['Ref','RAJAL','RANAP','ORLA'];

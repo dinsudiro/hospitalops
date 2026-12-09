@@ -1,5 +1,5 @@
 import {patientRevenue} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
-import {patientDate,patientKey} from './hospitalops-patient-model.js?v=20261125-flex1';
+import {patientDate,patientKey} from './hospitalops-patient-model.js?v=20261209-smooth1';
 export const dimensions=[['rfmSegment','Segmen mitra (terkini)'],['rfmAutomatic','Segmen mitra otomatis (terkini)'],['uccPartner','Mitra referral UCC'],['uccStatus','Status pengajuan fee UCC'],['month','Bulan masuk'],['day','Tanggal masuk'],['dischargeMonth','Bulan keluar'],['dischargeDay','Tanggal keluar'],['category','Kategori sumber'],['unit','Unit / poli'],['payer','Penjamin'],['insurance','Grup jaminan'],['payerType','Tipe Penjamin'],['doctor','Dokter'],['company','Perusahaan'],['careClass','Kelas perawatan'],['billStatus','Status billing']];
 export const metrics=[['visits','Jumlah kunjungan'],['patients','Pasien unik (No RM)'],['revenue','Pendapatan'],['average','Rata-rata pendapatan / kunjungan terisi'],['sourceBilling','Total Billing (data sumber)'],['claims','Tarif e-Klaim / InaCBGs']];
 export const operators=[['eq','Sama dengan'],['neq','Tidak sama dengan'],['contains','Mengandung'],['notContains','Tidak mengandung'],['in','Salah satu (; dipisah)'],['gte','Lebih besar / sama'],['lte','Lebih kecil / sama'],['empty','Kosong'],['notEmpty','Terisi']];
@@ -43,12 +43,13 @@ export function matchesRow(row,config={}){
 }
 export const filteredRows=(rows,config,dashboard={})=>rows.filter(r=>matchesRow(r,config)&&matchesRow(r,dashboard));
 function bucket(){return {visits:0,patients:new Set(),revenue:0,revenueCount:0,sourceBilling:0,billingCount:0,claims:0,claimsCount:0,custom:new Map()}}
-function accumulate(b,r,customMetrics){
- b.visits++;if(patientKey(r).startsWith('rm:'))b.patients.add(patientKey(r));
- const revenue=patientRevenue(r);if(revenue!==null){b.revenue+=revenue;b.revenueCount++}
- const billing=numeric(r[12]);if(billing!==null){b.sourceBilling+=billing;b.billingCount++}
- const claims=numeric(r[11]);if(claims!==null){b.claims+=claims;b.claimsCount++}
- for(const m of customMetrics){const n=numeric(valueOf(r,m));if(n!==null){const a=b.custom.get(m)||{sum:0,count:0};a.sum+=n;a.count++;b.custom.set(m,a)}}
+function rowFacts(r,customMetrics){const id=patientKey(r);return {patient:id.startsWith('rm:')?id:null,revenue:patientRevenue(r),billing:numeric(r[12]),claims:numeric(r[11]),custom:customMetrics.map(m=>[m,numeric(valueOf(r,m))])};}
+function accumulate(b,f){
+ b.visits++;if(f.patient)b.patients.add(f.patient);
+ if(f.revenue!==null){b.revenue+=f.revenue;b.revenueCount++;}
+ if(f.billing!==null){b.sourceBilling+=f.billing;b.billingCount++;}
+ if(f.claims!==null){b.claims+=f.claims;b.claimsCount++;}
+ for(const [m,n] of f.custom)if(n!==null){const a=b.custom.get(m)||{sum:0,count:0};a.sum+=n;a.count++;b.custom.set(m,a);}
 }
 export function measure(b,m){
  if(!b)return null;m=metricOf(m);
@@ -65,12 +66,12 @@ export function analyze(rows,config,dashboard={}){
  const groups=new Map(),columns=new Map(),total=bucket();let missingRM=0,missingDate=0;
  const source=filteredRows(rows,c,dashboard);
  for(const r of source){
-  if(!patientKey(r).startsWith('rm:'))missingRM++;
+  const facts=rowFacts(r,customMetrics);if(!facts.patient)missingRM++;
   if(!patientDate(r[dateBasis(c)==='discharge'?6:5]))missingDate++;
   const parts=dims.map(d=>groupValue(r,d)),key=JSON.stringify(parts),col=groupValue(r,c.pivot);
   if(!groups.has(key))groups.set(key,{key,parts,bucket:bucket(),cells:new Map()});
   const g=groups.get(key);if(!g.cells.has(col))g.cells.set(col,bucket());if(!columns.has(col))columns.set(col,bucket());
-  for(const b of [total,g.bucket,g.cells.get(col),columns.get(col)])accumulate(b,r,customMetrics);
+  for(const b of [total,g.bucket,g.cells.get(col),columns.get(col)])accumulate(b,facts);
  }
  const comparator=c.sort==='category'?(a,b)=>a.key.localeCompare(b.key,'id',{numeric:true}):(a,b)=>{const x=measure(a.bucket,c.metric),y=measure(b.bucket,c.metric);if(x===null||y===null)return x===y?0:x===null?1:-1;return (c.sort==='ascending'?x-y:y-x)||a.key.localeCompare(b.key)};
  const allGroups=[...groups.values()].sort(comparator),shown=allGroups.filter(g=>measure(g.bucket,c.metric)!==null).slice(0,c.limit),allColumns=[...columns.keys()].sort((a,b)=>a.localeCompare(b,'id',{numeric:true}));
