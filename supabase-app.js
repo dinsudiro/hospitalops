@@ -1,25 +1,25 @@
 import {installRuntutUI} from './runtut-ui.js?v=20261206-runtut1';
 import {createAccountsUI} from './hospitalops-accounts.js?v=20261206-managed1';
-import {validateAuthForm,authErrorMessage,authCallbackIssue,cleanAuthUrl} from './hospitalops-auth.js?v=20261209-scope1';
+import {validateAuthForm,authErrorMessage,authCallbackIssue,cleanAuthUrl} from './hospitalops-auth.js?v=20261209-largeupload1';
 import {installTableSorting} from './hospitalops-table-sort.js?v=20261121-sortcards1';
 import {createDispositions} from './hospitalops-dispositions.js?v=20261121-sortcards1';
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261206-growth1';
 import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261202-revenuezero1';
-import {createGrowth} from './runtut-growth.js?v=20261209-scope1';
+import {createGrowth} from './runtut-growth.js?v=20261209-largeupload1';
 import {createDirectory} from './hospitalops-directory.js?v=20261206-growth1';
 import {createWorkspace} from './hospitalops-workspace.js?v=20261206-growth1';
-import {createTeam} from './hospitalops-team.js?v=20261209-scope1';
+import {createTeam} from './hospitalops-team.js?v=20261209-largeupload1';
 import {createTargets} from './hospitalops-targets.js?v=20261206-careclass1';
-import {createVisuals} from './hospitalops-visuals.js?v=20261209-scope1';
-import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261209-scope1';
-import {createAnalysisScope} from './hospitalops-analysis-scope.js?v=20261209-scope1';
-import {createPatients} from './hospitalops-patients.js?v=20261209-scope1';
+import {createVisuals} from './hospitalops-visuals.js?v=20261209-largeupload1';
+import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261209-largeupload1';
+import {createAnalysisScope} from './hospitalops-analysis-scope.js?v=20261209-largeupload1';
+import {createPatients} from './hospitalops-patients.js?v=20261209-largeupload1';
 import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
- createOrganization, joinOrganization, grantManager, loadOrganization, saveChanges, manageStaffAccounts
-} from './supabase-client.js?v=20261209-scope1';
+ createOrganization, joinOrganization, grantManager, loadOrganization, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
+} from './supabase-client.js?v=20261209-largeupload1';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -280,7 +280,7 @@ const directory=createDirectory({pendingEntries:()=>growth.referenceCandidates()
 function patientFieldsDisplay(v){return v===null||v===undefined?'—':Array.isArray(v)?v.join('; '):typeof v==='boolean'?v?'Ya':'Tidak':String(v)}
 const analysisScope=createAnalysisScope({records,data,rows:()=>directory.patients(patientData.all()),references:directory.entries,heading,panel,button,esc,show,form,money,unique,isManager:canAdmin,actor:()=>currentUser?.email||previewRole});
 const analysisRows=()=>patientFields.hydrate(analysisScope.filter(directory.patients(patientData.all())));
-const patientData=createPatients({analysisFilter:analysisScope.filter,records,data,heading,panel,button,table,esc,show,form,fmt,money,options,unique,enrich:directory.patients,previewEnrich:labTariffs.enrich,customFields:()=>patientFields.fields(),readCustom:(r,f)=>f?patientFields.valueFor(r,f):null,formatCustom:patientFieldsDisplay,writeCustomBatch:items=>patientFields.putBatch(items),putReferences:directory.put,references:directory.entries,detail:row=>patientFields.detail(row),actor:()=>currentUser?.email||previewRole,
+const patientData=createPatients({pendingUpload:()=>!!state.workspace?.uploadPending,analysisFilter:analysisScope.filter,records,data,heading,panel,button,table,esc,show,form,fmt,money,options,unique,enrich:directory.patients,previewEnrich:labTariffs.enrich,customFields:()=>patientFields.fields(),readCustom:(r,f)=>f?patientFields.valueFor(r,f):null,formatCustom:patientFieldsDisplay,writeCustomBatch:items=>patientFields.putBatch(items),putReferences:directory.put,references:directory.entries,detail:row=>patientFields.detail(row),actor:()=>currentUser?.email||previewRole,
   demo:false,wide:()=>modal.classList.add('lead-dialog')});
 const patientFields=createPatientFields({analysisFilter:analysisScope.filter,contributionAction:row=>team.patientAction(row)+growth.patientCard(row),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,fmt,unique,rows:()=>directory.patients(patientData.all()),labAutomatic:row=>labTariffs.enrich([row])[0][14],labExplain:labTariffs.explain,goto,close:()=>modal.close(),actor:()=>currentUser?.email||previewRole,wide:()=>modal.classList.add('lead-dialog')});
 const team=createTeam({analysisFilter:analysisScope.filter,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,goto,toast,scope:()=>state.workspace?.id||'',actor:()=>currentUser?.email||previewRole,isManager:()=>['owner','manager','director'].includes(state.workspace?.role),currentUser:()=>currentUser?{id:currentUser.id,email:currentUser.email,name:currentUser.user_metadata?.full_name||currentUser.user_metadata?.name}:null,demo:false,page:()=>page,patientDetail:row=>row&&patientFields.detail(row),wide:()=>modal.classList.add('lead-dialog')});
@@ -487,6 +487,8 @@ document.addEventListener('click',async e=>{
   return;
  }
  if(!state.workspace&&b.dataset.action!=='close')return;
+ if(b.dataset.uploadDiscard){const workspace=state.workspace;working=true;try{await discardPatientUpload(workspace);modal.close();render();toast('Antrean dibatalkan. Data laporan tidak berubah.');}catch(error){cloudError(error)}finally{working=false}return;}
+ if(b.dataset.uploadResume){const workspace=state.workspace;working=true;b.disabled=true;try{await resumePatientUpload(workspace,{onProgress:p=>{b.textContent=progressText(p)}});const fresh=await loadOrganization(workspace.id,currentUser.id);if(state.workspace===workspace){state.workspace=fresh;modal.close();goto('patients');toast('Upload selesai dan data tersimpan.');}}catch(error){cloudError(error)}finally{working=false;b.disabled=false}return;}
  if(b.dataset.pfield){patientFields.click(b.dataset);return}
  if(b.dataset.disposition){dispositions.click(b.dataset);return}
  if(b.dataset.partnerPatients){partnerPatients.click(b.dataset);return}
@@ -584,10 +586,10 @@ document.addEventListener('submit',async e=>{
   try{
    const result=await (kind==='analysis-scope-save'?analysisScope:kind.startsWith('growth-')?growth:kind==='disposition-save'?dispositions:kind.startsWith('partner-')?partnerPatients:kind.startsWith('lab-tariff-')?labTariffs:kind.startsWith('directory-')?directory:kind.startsWith('visual-')?visuals:kind.startsWith('target-')?targets:kind.startsWith('team-')?team:['patient-upload','patient-undo'].includes(kind)?patientData:kind.startsWith('patient-')?patientFields:kind.startsWith('b2b-')?b2b:operations).mutate(f,v);
    if(result.pending)return;
-   await saveChanges(workspace,before);
+   await saveChanges(workspace,before,{resumable:kind==='patient-upload',patientCount:result.uploadCount||0,onProgress:uploadProgress});
    if(state.workspace!==workspace)return;
    modal.close();goto(page==='my-workspace'?'my-workspace':result.page);if(result.patientKey)patientFields.detailByKey(result.patientKey);if(result.partnerKey)partnerPatients.detailByKey(result.partnerKey);if(result.opportunityId)b2b.detailById(result.opportunityId);toast(result.message);
-  }catch(error){workspace.data=before;if(state.workspace===workspace)cloudError(error)}
+  }catch(error){workspace.data=before;if(state.workspace===workspace){if(workspace.uploadPending)render();cloudError(error)}}
   finally{working=false;submit.disabled=false}
   return;
  }
@@ -651,7 +653,7 @@ document.addEventListener('submit',async e=>{
   if(newModule)goto(newModule);
   else render();
   toast('Perubahan tersimpan.');
- }catch(error){workspace.data=before;if(state.workspace===workspace)cloudError(error)}
+ }catch(error){workspace.data=before;if(state.workspace===workspace){if(workspace.uploadPending)render();cloudError(error)}}
  finally{working=false;f.querySelector('button[type="submit"],button.primary').disabled=false}
 });
 accountView('loading');
@@ -661,3 +663,6 @@ watchUser(refreshAccount,cloudError,user=>{currentUser=user;clearWorkspace();acc
 document.addEventListener('keydown',e=>{const b=e.target.closest?.('[role="tab"][data-workspace="tab"]');if(!b||!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;const tabs=[...b.parentElement.querySelectorAll('[role="tab"]')],i=tabs.indexOf(b),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;e.preventDefault();workspace.click(tabs[next].dataset);});
 
 installRuntutUI();
+
+function progressText(p){return p.phase==='prepare'?'Menyiapkan antrean upload…':p.phase==='commit'?'Memvalidasi dan mengaktifkan data…':p.phase==='done'?'Upload tersimpan.': 'Mengirim '+p.sent+' / '+p.total+' bagian'+(p.patientCount?' · '+p.patientCount.toLocaleString('id-ID')+' kunjungan':'');}
+function uploadProgress(p){const node=document.getElementById('patient-upload-progress');if(node)node.textContent=progressText(p);}

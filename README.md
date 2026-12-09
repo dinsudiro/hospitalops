@@ -157,3 +157,14 @@ The organization-scoped `analysis-scope` record selects payer types excluded fro
 Managers edit **Cakupan Analisis**. Changes are stored by the existing atomic entries RPC with an audit record. Visual dashboards have their own **Cakupan data** option to include excluded visits, with explicit mode labels and matching drilldowns. Overrides do not affect targets, PIC or the organization default. Historical RFM snapshots and submitted fee claims remain historical snapshots.
 
 Validation: `node --experimental-vm-modules hospitalops-analysis-scope.test.mjs`, plus analytics, auth, workspace, team, growth, procedures and patient-store regressions.
+
+
+### Upload without an application file-size cap (9 December 2026)
+
+Patient upload no longer rejects files above 75 MiB. CSV is tokenized directly in 4 MiB blocks, including quoted and multiline fields; Excel bytes are read in blocks inside the worker with progress. SheetJS still requires a complete Excel workbook in worker memory, so device memory/browser and PostgreSQL limits still apply. This is not a promise that arbitrarily large files will fit every phone. Format, mapping and row validation remain.
+
+Patient saves now use an account/workspace-scoped IndexedDB recovery queue and 192 Ki-character transport parts, stored as `upload~...` entries under existing organization RLS. These parts are excluded from organization loading and every report source. **Lanjutkan upload tertunda** resumes missing parts after a connection failure or reload. **Batalkan antrean** discards an uncommitted queue. A committed receipt prevents reapplying an upload after a lost response.
+
+`hospitalops_finish_upload` checks membership, the complete SHA-256 payload, all optimistic entry versions and cross-bucket visit uniqueness, then applies every change atomically. Reports see either the old data or the completed upload. The ordinary 1,000-change RPC cap remains for ordinary writes; staged finalization handles larger prepared batches. No role, RLS, access grants on tables or statement timeouts were relaxed. Finalization can still hit resource/time limits for very large datasets; the queue remains retryable and no partial report data is activated.
+
+Validation: `runtut-upload-transport.test.mjs` exercises interrupted/repeated transfer and Unicode boundaries; `runtut-large-file.test.mjs` parses an actual 80 MiB synthetic CSV in the production worker; `hospitalops-staged-upload.test.sql` is rollback-only and verifies authenticated 1,400-change finalization, missing parts, idempotent receipt, stale-version rollback, duplicate rejection and workspace isolation. Existing patient, analytics, scope, auth and undo regressions remain applicable.

@@ -1,5 +1,7 @@
+import {uploadQueue} from './runtut-upload-queue.js?v=20261209-largeupload1';
+import {prepareUpload,transmitUpload} from './runtut-upload-transport.js?v=20261209-largeupload1';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/+esm';
-import {createAuth} from './hospitalops-auth.js?v=20261209-scope1';
+import {createAuth} from './hospitalops-auth.js?v=20261209-largeupload1';
 import { supabaseUrl, publishableKey } from './supabase-config.js';
 
 const client = createClient(supabaseUrl, publishableKey, {
@@ -58,7 +60,7 @@ export async function loadOrganization(id,uid) {
   let after=null;
   for(;;){
     let request=client.from('hospitalops_entries').select('entry_id,payload,version')
-      .eq('workspace_id',id).order('entry_id').limit(500);
+      .eq('workspace_id',id).not('entry_id','like','upload~%').order('entry_id').limit(500);
     if(after!==null)request=request.gt('entry_id',after);
     const items=unwrap(await request);
     for(const {entry_id,payload:value,version} of items){
@@ -72,9 +74,9 @@ export async function loadOrganization(id,uid) {
     if(items.length<500)break;
     after=items.at(-1).entry_id;
   }
-  return {id,name:member.workspace.name,role:member.role,data,baseline};
+  const workspace={id,uid,name:member.workspace.name,role:member.role,data,baseline};workspace.uploadPending=await uploadQueue.meta(queueScope(workspace)).catch(()=>null);return workspace;
 }
-export async function saveChanges(workspace,before) {
+export async function saveChanges(workspace,before,{resumable=false,onProgress=()=>{},patientCount=0}={}) {
   const prior=entriesFromData(before),next=entriesFromData(workspace.data);
   const ids=[...new Set([...prior.keys(),...next.keys()])].filter(id=>JSON.stringify(prior.get(id))!==JSON.stringify(next.get(id)));
   if(!ids.length)return;
@@ -82,7 +84,13 @@ export async function saveChanges(workspace,before) {
     id, version:workspace.baseline.get(id)??null,
     ...(next.has(id)?{action:'write',payload:next.get(id)}:{action:'delete'})
   }));
-  const result=await client.rpc('hospitalops_save_entries',{target_workspace:workspace.id,changes});
+  let result;
+  if(resumable){
+    const scope=queueScope(workspace);if(await uploadQueue.meta(scope))throw Error('Ada upload tertunda. Tutup dialog dan pilih Lanjutkan upload tertunda sebelum mengunggah data lain.');
+    onProgress({phase:'prepare',sent:0,total:0});const job=await prepareUpload(changes,patientCount);await uploadQueue.put(scope,job);workspace.uploadPending={id:job.id,count:job.parts.length,patientCount};
+    await transmitUpload(job,stageApi(workspace),onProgress);
+    await uploadQueue.remove(scope);workspace.uploadPending=null;result={data:null,error:null};
+  }else result=await client.rpc('hospitalops_save_entries',{target_workspace:workspace.id,changes});
   if(result.error?.code==='40001'){
     throw Object.assign(new Error('Data ini berubah di sesi lain. Buka ulang workspace lalu coba lagi.'),{code:'hospitalops/conflict'});
   }
@@ -97,4 +105,26 @@ export async function manageStaffAccounts(body){
  const {data,error}=await client.functions.invoke('hospitalops-accounts',{body});
  if(error){let detail;try{detail=await error.context?.json()}catch{}throw Object.assign(new Error(detail?.error?.message||'Layanan akun staf belum aktif.'),{code:detail?.error?.code||'accounts_unavailable'});}
  if(data?.error)throw new Error(data.error.message);return data;
+}
+
+function queueScope(workspace){if(!workspace.uid)throw Error('Identitas akun upload belum tersedia. Buka ulang organisasi.');return workspace.uid+':'+workspace.id;}
+function stageApi(workspace){
+ const partId=(id,i)=>'upload~'+id+'~part-'+String(i).padStart(10,'0');
+ return {
+  async committed(id){const value=unwrap(await client.from('hospitalops_entries').select('payload').eq('workspace_id',workspace.id).eq('entry_id','upload~'+id+'~receipt').maybeSingle());return value?.payload?.committed===true;},
+  async parts(id){const out=[];let after=null;for(;;){let q=client.from('hospitalops_entries').select('entry_id').eq('workspace_id',workspace.id).like('entry_id','upload~'+id+'~part-%').order('entry_id').limit(500);if(after)q=q.gt('entry_id',after);const list=unwrap(await q);for(const r of list)out.push(Number(r.entry_id.split('part-')[1]));if(list.length<500)break;after=list.at(-1).entry_id;}return out;},
+  async write(id,index,text){const entry_id=partId(id,index),result=await client.rpc('hospitalops_save_entries',{target_workspace:workspace.id,changes:[{id:entry_id,version:null,action:'write',payload:{index,text}}]});if(result.error?.code==='40001'){const existing=unwrap(await client.from('hospitalops_entries').select('payload').eq('workspace_id',workspace.id).eq('entry_id',entry_id).maybeSingle());if(existing?.payload?.text===text)return;}unwrap(result);},
+  async finish(id,count){const result=await client.rpc('hospitalops_finish_upload',{target_workspace:workspace.id,target_upload:id,part_count:count});if(result.error?.code==='40001')throw Object.assign(new Error('Data organisasi berubah selama upload. Batalkan antrean, buka ulang organisasi, lalu unggah kembali agar perubahan terbaru tetap aman.'),{code:'hospitalops/conflict'});unwrap(result);}
+ };
+}
+export async function resumePatientUpload(workspace,{onProgress=()=>{}}={}){
+ const scope=queueScope(workspace),job=await uploadQueue.get(scope);if(!job)throw Error('Antrean upload tidak ditemukan di perangkat ini.');
+ await transmitUpload(job,stageApi(workspace),onProgress);await uploadQueue.remove(scope);workspace.uploadPending=null;
+}
+
+export async function discardPatientUpload(workspace){
+ const scope=queueScope(workspace),meta=await uploadQueue.meta(scope);if(!meta)return;
+ if(await stageApi(workspace).committed(meta.id))throw Error('Upload sudah tersimpan. Pilih Lanjutkan upload tertunda untuk memuat hasilnya.');
+ const result=await client.rpc('hospitalops_cancel_upload',{target_workspace:workspace.id,target_upload:meta.id});if(result.error?.code==='55000')throw Error('Upload sudah tersimpan. Pilih Lanjutkan upload tertunda untuk memuat hasilnya.');unwrap(result);
+ await uploadQueue.remove(scope);workspace.uploadPending=null;
 }
