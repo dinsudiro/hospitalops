@@ -95,6 +95,7 @@ export function createPatients(ui){
  }
  function importHistory(){const imports=records('patient-imports');return '<details><summary>Riwayat upload ('+imports.length+')</summary>'+table(['File / waktu','Sheet / profil','Baris valid','Dilewati','Pengunggah','Aksi'],imports.slice().reverse().map((r,i)=>'<tr><td>'+esc(r.fileName)+'<div class="sub">'+esc(r.uploadedAt)+'</div></td><td>'+esc(r.sheet||'–')+' / '+esc(r.profileName||'–')+'</td><td>'+Number(r.count??r.added??0)+'</td><td>'+Number(r.skipped||0)+'</td><td>'+esc(r.actor||'Manager')+'</td><td>'+(i===0&&r.undo?button('Batalkan impor terakhir','data-patients="undo" data-import-id="'+esc(r.id)+'"'):'–')+'</td></tr>').join('')||'<tr><td colspan="6">Belum ada upload.</td></tr>')+'</details>'}
  function dialog(){
+  if(ui.pendingUpload?.()){show('Upload tertunda','<p>Upload sebelumnya sudah masuk antrean dan belum aktif. Lanjutkan antrean tersebut terlebih dahulu.</p><div class="actions">'+button('Lanjutkan upload tertunda','data-upload-resume="true"','',true)+button('Batalkan antrean','data-upload-discard="true"')+'</div>');return;}
   previewRequest++;pending=null;sections=[];
   show('Upload data pasien',form('patient-upload',
    '<p class="sub">Excel/CSV tanpa batas ukuran dari aplikasi. Pilih sheet Raw, cocokkan komponen, lalu gunakan Ref untuk penjamin dan kategori sumber.</p>'+

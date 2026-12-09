@@ -1,8 +1,8 @@
 import {visitFields,visitRecord,visitRow,visitEntry,valueRecord,valueRow,bucketRows} from './hospitalops-patient-row-adapter.js?v=20261209-smooth1';
 import {uploadQueue} from './runtut-upload-queue.js?v=20261209-rows1';
-import {prepareUpload,transmitUpload} from './runtut-upload-transport.js?v=20261209-rows1';
+import {prepareBoundedUpload,upgradeUpload,transmitUpload} from './runtut-upload-transport.js?v=20261209-uploadv2';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/+esm';
-import {createAuth} from './hospitalops-auth.js?v=20261209-rows1';
+import {createAuth} from './hospitalops-auth.js?v=20261209-uploadv2';
 import { supabaseUrl, publishableKey } from './supabase-config.js';
 
 const client = createClient(supabaseUrl, publishableKey, {
@@ -126,8 +126,8 @@ export async function saveChanges(workspace,before,{resumable=false,onProgress=(
   let result;
   if(resumable){
     const scope=queueScope(workspace);if(await uploadQueue.meta(scope))throw Error('Ada upload tertunda. Tutup dialog dan pilih Lanjutkan upload tertunda sebelum mengunggah data lain.');
-    onProgress({phase:'prepare',sent:0,total:0});const job=await prepareUpload(changes,patientCount);await uploadQueue.put(scope,job);workspace.uploadPending={id:job.id,count:job.parts.length,patientCount};
-    await transmitUpload(job,stageApi(workspace),onProgress);
+    onProgress({phase:'prepare',sent:0,total:0});const job=await prepareBoundedUpload(changes,patientCount,{onProgress});await uploadQueue.put(scope,job);workspace.uploadPending={id:job.id,count:job.parts.length,patientCount};
+    await transmitUpload(job,stageApi(workspace,job.version),onProgress);
     await uploadQueue.remove(scope);workspace.uploadPending=null;result={data:null,error:null};
   }else result=await client.rpc('hospitalops_apply_patient_changes',{target_workspace:workspace.id,changes});
   if(result.error?.code==='40001'){
@@ -147,18 +147,21 @@ export async function manageStaffAccounts(body){
 }
 
 function queueScope(workspace){if(!workspace.uid)throw Error('Identitas akun upload belum tersedia. Buka ulang organisasi.');return workspace.uid+':'+workspace.id;}
-function stageApi(workspace){
- const partId=(id,i)=>'upload~'+id+'~part-'+String(i).padStart(10,'0');
+function stageApi(workspace,version=1){
+ const suffix=version===2?'batch-':'part-';
+ const partId=(id,i)=>'upload~'+id+'~'+suffix+String(i).padStart(10,'0');
  return {
   async committed(id){const value=unwrap(await client.from('hospitalops_entries').select('payload').eq('workspace_id',workspace.id).eq('entry_id','upload~'+id+'~receipt').maybeSingle());return value?.payload?.committed===true;},
-  async parts(id){const out=[];let after=null;for(;;){let q=client.from('hospitalops_entries').select('entry_id').eq('workspace_id',workspace.id).like('entry_id','upload~'+id+'~part-%').order('entry_id').limit(500);if(after)q=q.gt('entry_id',after);const list=unwrap(await q);for(const r of list)out.push(Number(r.entry_id.split('part-')[1]));if(list.length<500)break;after=list.at(-1).entry_id;}return out;},
-  async write(id,index,text){const entry_id=partId(id,index),result=await client.rpc('hospitalops_save_entries',{target_workspace:workspace.id,changes:[{id:entry_id,version:null,action:'write',payload:{index,text}}]});if(result.error?.code==='40001'){const existing=unwrap(await client.from('hospitalops_entries').select('payload').eq('workspace_id',workspace.id).eq('entry_id',entry_id).maybeSingle());if(existing?.payload?.text===text)return;}unwrap(result);},
-  async finish(id,count){const result=await client.rpc('hospitalops_finish_upload',{target_workspace:workspace.id,target_upload:id,part_count:count});if(result.error?.code==='40001')throw Object.assign(new Error('Data organisasi berubah selama upload. Batalkan antrean, buka ulang organisasi, lalu unggah kembali agar perubahan terbaru tetap aman.'),{code:'hospitalops/conflict'});unwrap(result);}
+  async parts(id){const out=[];let after=null;for(;;){let q=client.from('hospitalops_entries').select('entry_id').eq('workspace_id',workspace.id).like('entry_id','upload~'+id+'~'+suffix+'%').order('entry_id').limit(500);if(after)q=q.gt('entry_id',after);const list=unwrap(await q);for(const r of list)out.push(Number(r.entry_id.split(suffix)[1]));if(list.length<500)break;after=list.at(-1).entry_id;}return out;},
+  async write(id,index,text,ranges,hash){if(version===2&&ranges){const reused=unwrap(await client.rpc('hospitalops_repack_upload_batch',{target_workspace:workspace.id,target_upload:id,batch_index:index,source_ranges:ranges,expected_hash:hash}));if(reused)return;}const entry_id=partId(id,index),result=await client.rpc('hospitalops_save_entries',{target_workspace:workspace.id,changes:[{id:entry_id,version:null,action:'write',payload:{index,text}}]});if(result.error?.code==='40001'){const existing=unwrap(await client.from('hospitalops_entries').select('payload').eq('workspace_id',workspace.id).eq('entry_id',entry_id).maybeSingle());if(existing?.payload?.text===text)return;}unwrap(result);},
+  async finish(id,count,hashes){const result=await client.rpc(version===2?'hospitalops_finish_upload_v2':'hospitalops_finish_upload',version===2?{target_workspace:workspace.id,target_upload:id,batch_hashes:hashes}:{target_workspace:workspace.id,target_upload:id,part_count:count});if(result.error?.code==='40001')throw Object.assign(new Error('Data organisasi berubah selama upload. Batalkan antrean, buka ulang organisasi, lalu unggah kembali agar perubahan terbaru tetap aman.'),{code:'hospitalops/conflict'});unwrap(result);}
  };
 }
 export async function resumePatientUpload(workspace,{onProgress=()=>{}}={}){
- const scope=queueScope(workspace),job=await uploadQueue.get(scope);if(!job)throw Error('Antrean upload tidak ditemukan di perangkat ini.');
- await transmitUpload(job,stageApi(workspace),onProgress);await uploadQueue.remove(scope);workspace.uploadPending=null;
+ const scope=queueScope(workspace);let job=await uploadQueue.get(scope);if(!job)throw Error('Antrean upload tidak ditemukan di perangkat ini.');
+ if(await stageApi(workspace).committed(job.id)){await uploadQueue.remove(scope);workspace.uploadPending=null;return;}
+ if(job.version!==2){onProgress({phase:'upgrade',sent:0,total:job.parts.length});job=await upgradeUpload(job,onProgress);await uploadQueue.put(scope,job);workspace.uploadPending={id:job.id,count:job.parts.length,patientCount:job.patientCount};}
+ await transmitUpload(job,stageApi(workspace,job.version),onProgress);await uploadQueue.remove(scope);workspace.uploadPending=null;
 }
 
 export async function discardPatientUpload(workspace){
