@@ -1,7 +1,8 @@
-import {uploadQueue} from './runtut-upload-queue.js?v=20261209-largeupload1';
-import {prepareUpload,transmitUpload} from './runtut-upload-transport.js?v=20261209-largeupload1';
+import {visitRecord,visitRow,visitEntry,valueRecord,valueRow,bucketRows} from './hospitalops-patient-row-adapter.js?v=20261209-rows1';
+import {uploadQueue} from './runtut-upload-queue.js?v=20261209-rows1';
+import {prepareUpload,transmitUpload} from './runtut-upload-transport.js?v=20261209-rows1';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/+esm';
-import {createAuth} from './hospitalops-auth.js?v=20261209-largeupload1';
+import {createAuth} from './hospitalops-auth.js?v=20261209-rows1';
 import { supabaseUrl, publishableKey } from './supabase-config.js';
 
 const client = createClient(supabaseUrl, publishableKey, {
@@ -38,9 +39,11 @@ export async function grantManager(id,uid) {
   unwrap(await client.from('hospitalops_members').insert({workspace_id:id,user_id:uid,role:'manager'}));
 }
 
-function entriesFromData(data) {
+export function entriesFromData(data) {
   const entries=new Map();
   for(const [module,rows] of Object.entries(data.records)){
+    if(module==='patient-buckets'){for(const bucket of rows)for(const row of bucket.rows||[])entries.set(visitEntry(row),visitRecord(row));continue;}
+    if(module==='patient-extra-buckets'){for(const bucket of rows)for(const row of bucket.rows||[])entries.set('value~'+row.id,valueRecord(row));continue;}
     for(const row of rows)entries.set('record~'+module+'~'+row.id,row);
   }
   for(const row of data.ads)entries.set('ad~'+row.id,row);
@@ -53,19 +56,22 @@ function entriesFromData(data) {
 function emptyData() {
   return {records:{},ads:[],leadCosts:{},disabled:[],custom:[],email:'',emailOn:false,patients:{out:[],in:[]}};
 }
-export async function loadOrganization(id,uid) {
+export async function loadOrganization(id,uid,attempt=0) {
   const member=await membership(uid,id);
   if(!member?.workspace)throw new Error('Akses organisasi belum tersedia.');
+  const revision=()=>client.from('hospitalops_entries').select('version').eq('workspace_id',id).eq('entry_id','system~patient-row-revision').maybeSingle().then(unwrap);
+  const startRevision=(await revision())?.version||0;
   const data=emptyData(),baseline=new Map();
   let after=null;
   for(;;){
     let request=client.from('hospitalops_entries').select('entry_id,payload,version')
-      .eq('workspace_id',id).not('entry_id','like','upload~%').order('entry_id').limit(500);
+      .eq('workspace_id',id).not('entry_id','like','upload~%').not('entry_id','like','archive~%').order('entry_id').limit(500);
     if(after!==null)request=request.gt('entry_id',after);
     const items=unwrap(await request);
     for(const {entry_id,payload:value,version} of items){
       const [kind,key,sub]=entry_id.split('~');
       baseline.set(entry_id,version);
+      if(key==='patient-buckets'||key==='patient-extra-buckets')continue;
       if(kind==='record'&&/^[a-z0-9-]+$/.test(key)&&/^[a-z0-9-]+$/.test(sub)&&value?.id===sub)(data.records[key]??=[]).push(value);
       if(kind==='ad'&&value?.id===key)data.ads.push(value);
       if(kind==='cost'&&/^\d{4}-\d{2}$/.test(key)&&/^[a-z0-9-]+$/.test(sub)&&Number.isFinite(value))(data.leadCosts[key]??={})[sub]=value;
@@ -74,6 +80,17 @@ export async function loadOrganization(id,uid) {
     if(items.length<500)break;
     after=items.at(-1).entry_id;
   }
+  const visits=[],pageSize=1000;
+  const first=await client.from('hospitalops_patient_visits').select('*',{count:'exact'}).eq('workspace_id',id).order('id').range(0,pageSize-1);
+  const appendVisits=list=>{for(const record of list){const row=visitRow(record);visits.push(row);baseline.set(visitEntry(row),record.version);}};
+  appendVisits(unwrap(first));
+  const pageCount=Math.ceil((first.count||first.data.length)/pageSize);
+  for(let page=1;page<pageCount;page+=4){const pages=await Promise.all(Array.from({length:Math.min(4,pageCount-page)},(_,offset)=>client.from('hospitalops_patient_visits').select('*').eq('workspace_id',id).order('id').range((page+offset)*pageSize,(page+offset+1)*pageSize-1)));for(const result of pages)appendVisits(unwrap(result));}
+  data.records['patient-buckets']=bucketRows(visits);
+  const values=[];let entityAfter=null;
+  for(;;){let q=client.from('hospitalops_patient_values').select('*').eq('workspace_id',id).order('entity_key').limit(500);if(entityAfter!==null)q=q.gt('entity_key',entityAfter);const list=unwrap(await q);for(const record of list){values.push(valueRow(record));baseline.set('value~'+record.entity_key,record.version);}if(list.length<500)break;entityAfter=list.at(-1).entity_key;}
+  data.records['patient-extra-buckets']=bucketRows(values,'extra-');
+  if(((await revision())?.version||0)!==startRevision){if(attempt<1)return loadOrganization(id,uid,attempt+1);throw Error('Data pasien sedang diperbarui. Buka ulang organisasi setelah upload selesai.');}
   const workspace={id,uid,name:member.workspace.name,role:member.role,data,baseline};workspace.uploadPending=await uploadQueue.meta(queueScope(workspace)).catch(()=>null);return workspace;
 }
 export async function saveChanges(workspace,before,{resumable=false,onProgress=()=>{},patientCount=0}={}) {
@@ -90,7 +107,7 @@ export async function saveChanges(workspace,before,{resumable=false,onProgress=(
     onProgress({phase:'prepare',sent:0,total:0});const job=await prepareUpload(changes,patientCount);await uploadQueue.put(scope,job);workspace.uploadPending={id:job.id,count:job.parts.length,patientCount};
     await transmitUpload(job,stageApi(workspace),onProgress);
     await uploadQueue.remove(scope);workspace.uploadPending=null;result={data:null,error:null};
-  }else result=await client.rpc('hospitalops_save_entries',{target_workspace:workspace.id,changes});
+  }else result=await client.rpc('hospitalops_apply_patient_changes',{target_workspace:workspace.id,changes});
   if(result.error?.code==='40001'){
     throw Object.assign(new Error('Data ini berubah di sesi lain. Buka ulang workspace lalu coba lagi.'),{code:'hospitalops/conflict'});
   }
