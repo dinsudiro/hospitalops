@@ -66,15 +66,16 @@ export function createPatients(ui){
  }
  function results(){
   const rows=selected(),pages=Math.max(1,Math.ceil(rows.length/size));page=Math.min(page,pages);
-  const billing=rows.reduce((sum,r)=>sum+r[12],0),claims=rows.reduce((sum,r)=>sum+r[11],0);
+  const counted=ui.analysisFilter?ui.analysisFilter(rows):rows;
+  const billing=counted.reduce((sum,r)=>sum+r[12],0),claims=counted.reduce((sum,r)=>sum+r[11],0);
   const body=rows.slice((page-1)*size,page*size).map((r,i)=>cells(r,(page-1)*size+i)).join('');
   const history=records('patient-imports').slice(-1)[0];
   const missing=rows.filter(r=>r[13]==='Belum terpetakan').length;
-  const noRevenue=rows.filter(r=>patientRevenue(r)===null).length;
-  const insurance=rows.reduce((sum,r)=>sum+(patientRevenue(r)??0),0);
-  return '<p class="sub">'+rows.length.toLocaleString('id-ID')+' kunjungan · Pendapatan '+money(insurance)+'</p>'+
+  const noRevenue=counted.filter(r=>patientRevenue(r)===null).length;
+  const insurance=counted.reduce((sum,r)=>sum+(patientRevenue(r)??0),0);
+  return '<p class="sub">'+rows.length.toLocaleString('id-ID')+' kunjungan di tabel · '+counted.length.toLocaleString('id-ID')+' masuk cakupan analisis · Pendapatan '+money(insurance)+'</p>'+
    (from&&to&&from>to?'<p role="alert">Tanggal sampai harus sama dengan atau setelah tanggal dari.</p>':'')+
-   info('Pendapatan memakai Total Asuransi jika terisi dan bukan 0; jika kosong atau 0 memakai Total Billing. '+rows.filter(r=>patientRevenueSource(r)==='Total Billing').length.toLocaleString('id-ID')+' kunjungan memakai Total Billing. Kedua kolom tidak dijumlahkan. Total Billing sumber: '+money(billing)+'; InaCBGs / e-Klaim: '+money(claims),'Info pendapatan')+
+   info('Pendapatan memakai Total Asuransi jika terisi dan bukan 0; jika kosong atau 0 memakai Total Billing. '+counted.filter(r=>patientRevenueSource(r)==='Total Billing').length.toLocaleString('id-ID')+' kunjungan memakai Total Billing. Kedua kolom tidak dijumlahkan. Total Billing sumber: '+money(billing)+'; InaCBGs / e-Klaim: '+money(claims),'Info pendapatan')+
    (noRevenue?'<p class="sub">'+noRevenue.toLocaleString('id-ID')+' kunjungan belum memiliki nilai pendapatan dari Total Asuransi maupun Total Billing.</p>':'')+
    (missing?'<p class="sub">'+missing+' kunjungan belum terpetakan. Lengkapi nama penjamin di Ref Direktori.</p>':'')+
    table(displayColumns(),body||'<tr><td colspan="'+displayColumns().length+'">Belum ada data yang sesuai. Pilih Upload Excel untuk memuat laporan.</td></tr>')+

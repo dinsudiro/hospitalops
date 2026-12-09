@@ -148,3 +148,12 @@ The database save RPC serializes patient changes per workspace and rejects dupli
 `hospitalops-patient-dedup.sql` contains the RPC definition. The one-time repair script archives affected original bucket payloads and versions in the same protected workspace before excluding 3,158 duplicate legacy rows. It preserves all PIC/custom field modules. Existing sessions must reload to refresh optimistic versions.
 
 Validation: `node --experimental-vm-modules hospitalops-patient-store.test.mjs` covers cross-bucket duplicates, repeated uploads, distinct units, 30k visits, revenue, replace and exact undo. `hospitalops-patient-dedup.test.sql` uses a rollback-only temporary workspace to verify authenticated duplicate rejection and atomic rollback.
+
+
+### Cakupan Analisis (9 December 2026)
+
+The organization-scoped `analysis-scope` record selects payer types excluded from calculated volume/revenue, CLV, current RFM, target realization and PIC contributions. Default: JKN. Unmapped types are explicitly flagged with volume/revenue and can optionally be excluded. Raw patient rows, reference records, assignments, referral/claim records and audit history remain available. Two exact BPJS Kesehatan reference names in Ummi Hospital are corrected from Pemerintah to JKN; other Pemerintah and BPJS TK/JR references are not broadly reclassified.
+
+Managers edit **Cakupan Analisis**. Changes are stored by the existing atomic entries RPC with an audit record. Visual dashboards have their own **Cakupan data** option to include excluded visits, with explicit mode labels and matching drilldowns. Overrides do not affect targets, PIC or the organization default. Historical RFM snapshots and submitted fee claims remain historical snapshots.
+
+Validation: `node --experimental-vm-modules hospitalops-analysis-scope.test.mjs`, plus analytics, auth, workspace, team, growth, procedures and patient-store regressions.

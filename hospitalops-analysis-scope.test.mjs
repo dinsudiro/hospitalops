@@ -1,0 +1,15 @@
+import fs from 'node:fs';import vm from 'node:vm';import path from 'node:path';import assert from 'node:assert/strict';
+const context=vm.createContext({console,Intl,Date,URL,structuredClone}),cache=new Map();async function load(file){file=path.resolve(file.split('?')[0]);if(cache.has(file))return cache.get(file);const m=new vm.SourceTextModule(fs.readFileSync(file,'utf8'),{context,identifier:file});cache.set(file,m);await m.link((s,p)=>load(path.resolve(path.dirname(p.identifier),s)));return m}
+const m=await load('hospitalops-analysis-scope.js');await m.evaluate();const {scopeConfig,scopedRows,scopeStats,createAnalysisScope}=m.namespace;
+const row=(id,type,a,b)=>Object.assign(Array(29).fill(''),{1:id,2:id,4:'Synthetic',6:'2026-11-01',8:'IGD',9:id,12:b,13:type,25:a});
+const rows=[row('1',' jKn ',100,999),row('2','BPJS TK',0,200),row('3','Jasaraharja',300,999),row('4','Belum terpetakan',0,400),row('5','Pemerintah',500,0)],original=JSON.stringify(rows);
+let s=scopeStats(rows);assert.equal(s.included.length,4);assert.equal(s.revenue,1400);assert.equal(s.excludedRevenue,100);assert.equal(s.unmappedRevenue,400);assert.equal(scopedRows(rows,{},true).length,5);
+s=scopeStats(rows,{excludedTypes:['JKN'],excludeUnmapped:true});assert.equal(s.included.length,3);assert.equal(s.revenue,1000);assert.equal(s.excludedRevenue,500);
+assert.equal(scopeStats(rows,{excludedTypes:[]}).revenue,1500);assert.equal(JSON.stringify(rows),original,'Source patient data stays complete and immutable');
+let data={records:{}},manager=true;const ui={records:k=>data.records[k]||[],data:()=>data,rows:()=>rows,references:()=>[],unique:()=>String(Date.now()),isManager:()=>manager,actor:()=> 'Synthetic manager',esc:String,money:n=>'Rp '+n,button:()=>'',heading:()=>'',panel:()=>'',show(){},form:(id,body)=>body};
+const controller=createAnalysisScope(ui);controller.mutate({dataset:{form:'analysis-scope-save'}},{'exclude-0':'JKN','exclude-1':'BPJS TK'});assert.equal(controller.filter(rows).length,3);assert.equal(data.records['analysis-scope-log'].length,1);assert.equal(data.records['analysis-scope'][0].excludedTypes.join(','),'JKN,BPJS TK');
+manager=false;assert.throws(()=>controller.mutate({dataset:{}},{}),/Manager/);manager=true;
+const first=data;data={records:{'analysis-scope':[{id:'main',excludedTypes:[]}]}};assert.equal(controller.filter(rows).length,5,'Another organization has its own scope');data=first;assert.equal(controller.filter(rows).length,3);assert(controller.banner(true).includes('pengecualian disertakan'));assert(controller.banner().includes('belum dapat dipastikan Non-JKN'));
+for(const file of ['hospitalops-patients.js','hospitalops-patient-fields.js','hospitalops-visuals.js','hospitalops-team.js','runtut-growth.js','supabase-app.js'])new vm.SourceTextModule(fs.readFileSync(file,'utf8'),{context});
+for(const match of fs.readFileSync('demo.html','utf8').matchAll(/<script type="module">([\s\S]*?)<\/script>/g))new vm.SourceTextModule(match[1],{context});
+console.log('PASS: exact payer-type scope, BPJS TK/JR preserved, one revenue value, unmapped policy, overrides, audit, manager guard, organization isolation and source immutability.');

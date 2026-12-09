@@ -33,10 +33,11 @@ export function createVisuals(ui){
  function renderVisual(raw,source=rows(),dashboard=current()){
   const c=normalizeConfig(raw);
   if(!checkFields(c))return '<p role="status">Field pada visualisasi ini telah dihapus atau dinonaktifkan. Pulihkan melalui Pengaturan Field & Formulir atau pilih field lain melalui Atur.</p>';
+  source=ui.scopeRows?ui.scopeRows(source,dashboard.includeExcluded===true):source;
   const a=analyze(source,c,dashboard),total=measure(a.total,c.metric);
   const titles=a.dims.map(d=>labelOf(groupChoices(),d));
   const note='<p class="bi-note">'+number(a.visits)+' kunjungan · '+number(a.total.patients.size)+' pasien unik'+(a.missingRM?' · '+number(a.missingRM)+' kunjungan tanpa No RM valid':'')+(a.missingDate?' · '+number(a.missingDate)+' kunjungan tanpa Tanggal '+(dateBasis(c)==='discharge'?'Keluar':'Masuk')+' (Belum diisi)':'')+'</p>';
-  const revenueNote='<p class="bi-note">Pendapatan: Total Asuransi; jika kosong atau 0 memakai Total Billing. Keduanya kosong/0 dilewati. Pasien unik dan rata-rata pada total dihitung ulang dari seluruh data terfilter.</p>';
+  const revenueNote='<p class="bi-note">'+(dashboard.includeExcluded===true?'Semua data: pengecualian organisasi disertakan.':'Mengikuti cakupan analisis organisasi.')+'</p><p class="bi-note">Pendapatan: Total Asuransi; jika kosong atau 0 memakai Total Billing. Keduanya kosong/0 dilewati. Pasien unik dan rata-rata pada total dihitung ulang dari seluruh data terfilter.</p>';
   if(!a.visits)return '<div class="empty">Belum ada data pada filter ini.</div>';
   const overall='<div class="bi-total"><span>'+esc(labelOf(metricChoices(),c.metric))+'</span><strong>'+detailButton(format(total,c.metric),c,dashboard)+'</strong>'+comparison(c,dashboard,source,total)+'</div>';
   if(c.type==='kpi')return note+overall+revenueNote;
@@ -77,7 +78,7 @@ export function createVisuals(ui){
   return '<svg class="viz-chart" viewBox="0 0 610 250" role="img" aria-label="Tren '+esc(labelOf(metricChoices(),c.metric))+'"><line x1="45" x2="555" y1="'+y(0)+'" y2="'+y(0)+'" stroke="#b8cfc6"/><polyline points="'+pairs.map((p,i)=>x(i)+','+y(p.value)).join(' ')+'" fill="none" stroke="#087b63" stroke-width="3"/>'+pairs.map((p,i)=>'<circle cx="'+x(i)+'" cy="'+y(p.value)+'" r="5" fill="#087b63"><title>'+esc(p.label+' · '+format(p.value,c.metric))+'</title></circle><text x="'+x(i)+'" y="225" text-anchor="middle">'+esc(p.label.slice(0,16))+'</text>').join('')+'</svg><details class="bi-chart-data"><summary>Lihat angka & rincian kunjungan</summary>'+pairs.map(p=>'<p>'+link(p)+'</p>').join('')+'</details>';
  }
  function view(){
-  draft=null;begin(true);const d=current();active=d.id;const source=rows(),list=saved().filter(r=>!r.archived&&(r.dashboardId||'main')===d.id).sort((a,b)=>Number(a.order)-Number(b.order)||a.id.localeCompare(b.id));
+  draft=null;begin(true);const d=current();active=d.id;const source=ui.scopeRows?ui.scopeRows(rows(),d.includeExcluded===true):rows(),list=saved().filter(r=>!r.archived&&(r.dashboardId||'main')===d.id).sort((a,b)=>Number(a.order)-Number(b.order)||a.id.localeCompare(b.id));
   const dashboardPicker=label('Dashboard',select('visualDashboard',dashboards().map(x=>[x.id,x.name]),d.id,'data-visual-dashboard="true"'));
   const filters=[d.from||d.to?'Tanggal '+(dateBasis(d)==='discharge'?'keluar':'masuk')+': '+(d.from||'awal')+' – '+(d.to||'akhir'):'Seluruh tanggal',d.category||'Semua sumber'];
   const toolbar='<div class="bi-toolbar">'+dashboardPicker+'<div class="actions">'+act('Filter dashboard','dashboard-filter',d.id)+act('Dashboard baru','dashboard-new')+'</div></div><p class="bi-note">'+esc(filters.join(' · '))+' · Filter dashboard dan filter visualisasi berlaku bersama (DAN).</p>';
@@ -126,10 +127,10 @@ export function createVisuals(ui){
  }
  function dashboardEditor(id){
   const d=id?dashboards().find(x=>x.id===id):{name:'Dashboard baru',dateBasis:'admission'};draft=null;
-  show(id?'Filter & nama dashboard':'Dashboard baru',form('visual-dashboard','<div class="ops-grid">'+label('Nama dashboard',input('name',d.name,'text','required maxlength="100"'))+label('Tanggal acuan dashboard',select('dateBasis',[['admission','Tanggal masuk'],['discharge','Tanggal keluar']],d.dateBasis||'admission'))+label('Dari',input('from',d.from||'','date'))+label('Sampai',input('to',d.to||'','date'))+label('Kategori sumber',select('category',[['','Semua sumber'],...new Set(rows().map(r=>r[7]).filter(Boolean))],d.category||''))+'</div><p class="bi-note">Kosongkan tanggal dan pilih Semua sumber untuk melepas filter bersama. Pengaturan disimpan per organisasi.</p>','Simpan dashboard','data-id="'+esc(id||'')+'"'));ui.wide();
+  show(id?'Filter & nama dashboard':'Dashboard baru',form('visual-dashboard','<div class="ops-grid">'+label('Nama dashboard',input('name',d.name,'text','required maxlength="100"'))+label('Cakupan data',select('includeExcluded',[['false','Ikuti cakupan organisasi'],['true','Sertakan data yang dikecualikan']],String(d.includeExcluded===true)))+label('Tanggal acuan dashboard',select('dateBasis',[['admission','Tanggal masuk'],['discharge','Tanggal keluar']],d.dateBasis||'admission'))+label('Dari',input('from',d.from||'','date'))+label('Sampai',input('to',d.to||'','date'))+label('Kategori sumber',select('category',[['','Semua sumber'],...new Set(rows().map(r=>r[7]).filter(Boolean))],d.category||''))+'</div><p class="bi-note">Kosongkan tanggal dan pilih Semua sumber untuk melepas filter bersama. Pengaturan disimpan per organisasi.</p>','Simpan dashboard','data-id="'+esc(id||'')+'"'));ui.wide();
  }
  function showDrill(){
-  if(!drill)return;const a=analyze(rows(),drill.config,drill.dashboard),all=a.source.filter(r=>(!drill.parts||a.dims.every((dim,i)=>groupValue(r,dim)===drill.parts[i]))&&(drill.column===null||groupValue(r,a.config.pivot)===drill.column));
+  if(!drill)return;const a=analyze(ui.scopeRows?ui.scopeRows(rows(),drill.dashboard.includeExcluded===true):rows(),drill.config,drill.dashboard),all=a.source.filter(r=>(!drill.parts||a.dims.every((dim,i)=>groupValue(r,dim)===drill.parts[i]))&&(drill.column===null||groupValue(r,a.config.pivot)===drill.column));
   const size=50,pages=Math.max(1,Math.ceil(all.length/size));drillPage=Math.max(0,Math.min(drillPage,pages-1));
   const title=drill.parts?drill.parts.map((v,i)=>dateLabel(v,a.dims[i])).join(' / '):'Seluruh data terfilter';
   const body='<p>'+esc(title)+(drill.column!==null?' · '+esc(dateLabel(drill.column,a.config.pivot)):'')+'</p><p class="bi-note">'+number(all.length)+' kunjungan pembentuk kelompok. Pendapatan kosong ditampilkan —. Rincian mengikuti seluruh filter; pasien dapat memiliki beberapa kunjungan.</p>'+table(['Nama pasien','No. RM','Registrasi','Tanggal masuk','Tanggal keluar','Unit / poli','Dokter','Penjamin','Pendapatan','Sumber pendapatan'],all.slice(drillPage*size,(drillPage+1)*size).map((r,i)=>{const amount=patientRevenueDetail(r);return '<tr><td>'+act(r[4]||'Tanpa nama','patient',String(i))+'</td>'+[r[1],r[2],r[5],r[6],r[8],r[15],r[9],format(amount.amount,'revenue'),amount.source||'—'].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>'}).join(''))+'<div class="bi-toolbar">'+act('Sebelumnya','drill-prev')+'<span>Halaman '+(drillPage+1)+' / '+pages+'</span>'+act('Berikutnya','drill-next')+'</div>'+(drill.fromEditor?act('Kembali ke pengaturan','back-editor'):'');
@@ -138,7 +139,7 @@ export function createVisuals(ui){
  function mutate(f,v){
   if(f.dataset.form==='visual-dashboard'){
    if(!v.name?.trim())throw Error('Isi nama dashboard.');if(v.from&&v.to&&v.from>v.to)throw Error('Periksa rentang tanggal.');
-   const id=f.dataset.id||unique(),next={id,name:v.name.trim(),dateBasis:v.dateBasis,from:v.from||'',to:v.to||'',category:v.category||''},all=records('visualDashboards');data().records.visualDashboards=all.some(d=>d.id===id)?all.map(d=>d.id===id?next:d):[...all,next];active=id;return {page:'visuals',message:'Dashboard tersimpan.'};
+   const id=f.dataset.id||unique(),next={id,name:v.name.trim(),dateBasis:v.dateBasis,from:v.from||'',to:v.to||'',category:v.category||'',includeExcluded:v.includeExcluded==='true'},all=records('visualDashboards');data().records.visualDashboards=all.some(d=>d.id===id)?all.map(d=>d.id===id?next:d):[...all,next];active=id;return {page:'visuals',message:'Dashboard tersimpan.'};
   }
   const id=f.dataset.id,old=saved().find(r=>r.id===id);if(id&&!old)throw Error('Visualisasi tidak ditemukan.');let next;
   if(f.dataset.form==='visual-archive')next={...old,archived:v.archived==='true'};
@@ -159,5 +160,5 @@ export function createVisuals(ui){
   if(d.visual==='edit')return editor(c);
   const copy=d.visual==='copy',restore=d.visual==='restore';show(copy?'Salin visualisasi':restore?'Pulihkan visualisasi':'Arsipkan visualisasi',form(copy?'visual-copy':'visual-archive','<p>'+esc(c.name)+'</p><input type="hidden" name="archived" value="'+(!restore)+'">',copy?'Simpan salinan':restore?'Pulihkan':'Arsipkan','data-id="'+esc(c.id)+'"'));
  }
- return {view,change,mutate,click};
+ return {view,change,mutate,click,includesExcluded:()=>current().includeExcluded===true};
 }
