@@ -5,7 +5,7 @@ import {info} from './runtut-ui.js?v=20261206-runtut1';
 import {compareSortValues,prepareSortValue,comparePreparedSortValues} from './hospitalops-table-sort.js?v=20261209-smooth1';
 import {patientRevenue,patientRevenueSource} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
 import {norm} from './hospitalops-import.js';
-import {clean,matchKey,visitKey,mappingFields,guessMapping,guessHeader,referenceGuess,parsePatientReferences,parseMappedPatients,parseMappedPatientsAsync} from './hospitalops-patient-model.js?v=20261209-smooth1';
+import {clean,matchKey,visitKey,patientKey,mappingFields,guessMapping,guessHeader,referenceGuess,parsePatientReferences,parseMappedPatients,parseMappedPatientsAsync} from './hospitalops-patient-model.js?v=20261209-smooth1';
 export {patientDate,patientAmount} from './hospitalops-patient-model.js?v=20261209-smooth1';
 
 export const patientColumns=['No','No RM','No Registrasi','No SEP','Nama Pasien','Tgl Masuk','Tgl Keluar','Kategori Unit','Unit','Penjamin','Grup Jaminan','Total Tarif Eklaims','Total Amount Billing'];
@@ -29,8 +29,8 @@ export function createPatients(ui){
  const {records,data,heading,panel,button,table,esc,show,form,fmt,money,options}=ui;
  let previewRequest=0;
  let pending=null,sections=[],fileName='',selectedSheet=0,refSheet=-1,mapping={},refMapping={},profileName='',scope=null,query='',category='',unit='',payor='',payerType='',labExam='',from='',to='',page=1;
- const size=50;
- let sortColumn=5,sortDescending=true;
+ let size=25,viewMode='auto',dateBasis='discharged',quality='',visibleColumns=new Set(['Nama Pasien','Tanggal Keluar','UNIT','Penjamin','Pendapatan']);
+ let sortColumn=6,sortDescending=true;
  const enriched=()=>ui.revision?enrichVersion(all(),ui.revision()):ui.enrich(all());
  const enrichVersion=memoizeBounded((rows,version)=>ui.enrich(rows),1);
  const columnsCached=memoizeBounded((fields,category)=>fields.filter(f=>f.scope!=='program'&&(!category||!f.category||f.category===category)),1);
@@ -39,60 +39,59 @@ export function createPatients(ui){
  const allCached=memoizeBounded(buckets=>uniquePatientRows(buckets.flatMap(b=>b.rows||[])),1);
  const all=()=>allCached(records('patient-buckets'));
  function sync(){
-  if(scope!==data()){scope=data();query='';category='';unit='';payor='';payerType='';labExam='';from='';to='';page=1;pending=null;sortColumn=5;sortDescending=true}
+  if(scope!==data()){scope=data();query='';category='';unit='';payor='';payerType='';labExam='';from='';to='';page=1;pending=null;sortColumn=6;sortDescending=true;quality='';dateBasis='discharged';viewMode='auto'}
  }
+ const totalLabel=n=>n.toLocaleString('id-ID');
+ const compactMoney=n=>{const tier=[[1e12,'triliun'],[1e9,'miliar'],[1e6,'juta']].find(([base])=>Math.abs(n)>=base);return tier?'Rp '+new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}).format(n/tier[0])+' '+tier[1]:money(n);};
+ const chevron='<span aria-hidden="true">›</span>';
+ const act=(title,action,extra='',cls='')=>'<button type="button" class="pt-button '+cls+'" data-patients="'+action+'" '+extra+'>'+title+'</button>';
+ const filterDefinitions=()=>[['category','Sumber layanan',category,7],['unit','Unit / poli',unit,8],['payor','Grup jaminan',payor,10],['type','Tipe penjamin',payerType,13],...(ui.customFields().some(f=>f.id==='patient-lab-exam')?[['lab-exam',ui.customFields().find(f=>f.id==='patient-lab-exam').label,labExam,14]]:[])];
+ const activeFilters=()=>[...filterDefinitions().filter(f=>f[2]).map(([id,label,value])=>({id,label,value})),...(from?[{id:'from',label:dateBasis==='discharged'?'Keluar dari':'Masuk dari',value:fmt(from)}]:[]),...(to?[{id:'to',label:dateBasis==='discharged'?'Keluar sampai':'Masuk sampai',value:fmt(to)}]:[]),...(quality?[{id:'quality',label:'Kualitas data',value:quality==='revenue'?'Tanpa pendapatan':'Belum terpetakan'}]:[])];
+ function filterControls(){const list=enriched();return '<div class="pt-filter-grid">'+filterDefinitions().map(([id,label,value,col])=>'<label>'+esc(label)+'<select id="patients-'+id+'">'+options([['','Semua'],...[...new Set(list.map(r=>r[col]))].filter(Boolean).sort()],value)+'</select></label>').join('')+'<label>Acuan tanggal<select id="patients-date-basis">'+options([['discharged','Tanggal keluar'],['admitted','Tanggal masuk']],dateBasis)+'</select></label><label>Dari<input id="patients-from" type="date" value="'+esc(from)+'"></label><label>Sampai<input id="patients-to" type="date" value="'+esc(to)+'"></label></div>';}
+ function metrics(){const rows=selected(),counted=ui.analysisFilter?ui.analysisFilter(rows):rows,excluded=rows.length-counted.length,unique=new Set(rows.map(patientKey)).size,revenue=counted.reduce((sum,r)=>sum+(patientRevenue(r)??0),0);return '<div class="pt-metrics"><div><span>Kunjungan</span><strong>'+totalLabel(rows.length)+'</strong></div><div class="pt-unique"><span>Pasien unik</span><strong>'+totalLabel(unique)+'</strong>'+info('Dihitung dari No. RM yang valid. Identitas yang tidak valid dihitung terpisah per kunjungan.','Info pasien unik')+'</div><div><span>Pendapatan</span><strong class="pt-metric-full" title="'+esc(money(revenue))+'">'+esc(money(revenue))+'</strong><strong class="pt-metric-short" aria-label="'+esc(money(revenue))+'" title="'+esc(money(revenue))+'">'+esc(compactMoney(revenue))+'</strong><small>'+totalLabel(counted.length)+' kunjungan dihitung '+info('Pendapatan mengikuti filter dan cakupan analisis organisasi. '+totalLabel(excluded)+' kunjungan dikecualikan. Total Asuransi bukan nol diprioritaskan; bila kosong atau nol, gunakan Total Billing. Kedua kolom tidak dijumlahkan.','Info pendapatan')+'</small></div></div>';}
  function view(){
   sync();if(!ui.customFields().some(f=>f.id==='patient-lab-exam'))labExam='';
-  const list=enriched();
-  const choices=(col,first)=>options([['',first],...[...new Set(list.map(r=>r[col]))].filter(Boolean).sort()],col===7?category:col===8?unit:col===13?payerType:col===14?labExam:payor);
-  const filters='<div class="filters"><input id="patients-query" aria-label="Cari pasien" type="search" placeholder="Cari nama, RM, registrasi, atau penjamin…" value="'+esc(query)+'">'+
-   '<select id="patients-category" aria-label="Kategori sumber">'+choices(7,'Semua sumber layanan')+'</select>'+
-   '<select id="patients-unit" aria-label="Unit layanan">'+choices(8,'Semua unit')+'</select>'+
-   '<select id="patients-payor" aria-label="Jenis asuransi">'+choices(10,'Semua jenis asuransi')+'</select>'+
-   '<select id="patients-type" aria-label="Tipe Penjamin">'+choices(13,'Semua tipe penjamin')+'</select>'+
-   (ui.customFields().some(f=>f.id==='patient-lab-exam')?'<select id="patients-lab-exam" aria-label="'+esc(ui.customFields().find(f=>f.id==='patient-lab-exam').label)+'">'+choices(14,'Semua '+ui.customFields().find(f=>f.id==='patient-lab-exam').label)+'</select>':'')+
-   '<label>Dari <input id="patients-from" aria-label="Tanggal masuk dari" type="date" value="'+esc(from)+'"></label>'+
-   '<label>Sampai <input id="patients-to" aria-label="Tanggal masuk sampai" type="date" value="'+esc(to)+'"></label></div>';
-  return heading('Pasien','Unggah laporan Excel untuk memperbarui data pasien dan pendapatan.',(ui.pendingUpload?.()?button('Lanjutkan upload tertunda','data-upload-resume="true"')+button('Batalkan antrean','data-upload-discard="true"'):'')+button('Upload','data-patients="upload"','content',true))+
-   (ui.demo?info((ui.persistentDemo?'Data pasien tersimpan di browser ini per organisasi dan tetap ada setelah reload. Gunakan browser dan perangkat yang sama; menghapus data situs akan menghapus salinan lokal.':'Data upload berlaku di sesi tab ini. Muat ulang halaman untuk mengakhiri sesi data pasien.'),'Penyimpanan demo'):'')+
-   panel('Tabel pasien','Klik nama pasien untuk melihat pendapatan, data perawatan, dan rekap kunjungan pascaranap.',filters+'<div id="patients-results">'+results()+'</div>');
+  const columns=displayColumns();
+  const picker='<details class="pt-disclosure pt-columns"><summary>Kolom</summary><div class="pt-popover"><header><strong>Kolom tabel</strong>'+act('Tutup','close-tools')+'</header>'+columns.map((label,index)=>'<label class="pt-column-choice"><input type="checkbox" data-patient-column="'+index+'" '+(visibleColumns.has(label)?'checked':'')+' '+(index===3?'disabled':'')+'>'+esc(label)+'</label>').join('')+'</div></details>';
+  return '<div class="pt-page">'+heading('Data pasien','',(ui.pendingUpload?.()?button('Lanjutkan upload tertunda','data-upload-resume="true"')+button('Batalkan antrean','data-upload-discard="true"'):'')+button('Ekspor','data-patients="export"')+button('Upload','data-patients="upload"','content',true))+
+   (ui.demo?info(ui.persistentDemo?'Data demo disimpan di browser dan perangkat ini.':'Data demo berlaku pada sesi ini.','Penyimpanan demo'):'')+
+   '<div id="patients-summary">'+metrics()+'</div><section class="pt-data" aria-label="Daftar kunjungan pasien"><div class="pt-toolbar"><div class="pt-search"><span aria-hidden="true">⌕</span><input id="patients-query" aria-label="Cari pasien" type="search" placeholder="Cari nama, RM, atau registrasi" value="'+esc(query)+'"></div><details class="pt-disclosure pt-filters"><summary>Filter <span id="patients-filter-count">'+(activeFilters().length||'')+'</span></summary><div class="pt-popover"><header><strong>Filter kunjungan</strong>'+act('Tutup','close-tools')+'</header>'+filterControls()+'</div></details>'+picker+'</div><div id="patients-results">'+results()+'</div></section></div>';
  }
- function selected(){
-  return selectedCached(enriched(),query,category,unit,payor,payerType,labExam,from,to,sortColumn,sortDescending,extraColumns());
- }
+ function selected(){return selectedCached(enriched(),query,category,unit,payor,payerType,labExam,from,to,sortColumn,sortDescending,extraColumns(),dateBasis,quality);}
  const orderedCached=memoizeBounded((list,sortColumn,sortDescending,extras)=>{
   const columnCount=companyColumns.length+2+extras.length+1;
   const sortValue=r=>sortColumn===columnCount-1?patientRevenue(r):sortColumn>=25?ui.readCustom(r,extras[sortColumn-25]):sortColumn===24?r[7]:r[sortColumn<23?companyView[sortColumn]:13];
   return list.map(row=>({row,value:prepareSortValue(sortValue(row)),search:[row[1],row[2],row[4],row[9]].join(' ').toLowerCase()})).sort((a,b)=>comparePreparedSortValues(a.value,b.value,sortDescending)||a.row[2].localeCompare(b.row[2]));
  },1);
- const selectedCached=memoizeBounded((list,query,category,unit,payor,payerType,labExam,from,to,sortColumn,sortDescending,extras)=>{
+ const selectedCached=memoizeBounded((list,query,category,unit,payor,payerType,labExam,from,to,sortColumn,sortDescending,extras,dateBasis,quality)=>{
   const text=query.toLowerCase();
-  return orderedCached(list,sortColumn,sortDescending,extras).filter(({row:r,search})=>(!category||r[7]===category)&&(!unit||r[8]===unit)&&(!payor||r[10]===payor)&&(!payerType||r[13]===payerType)&&(!labExam||r[14]===labExam)&&(!from||r[5]>=from)&&(!to||r[5]<=to)&&search.includes(text)).map(v=>v.row);
+  return orderedCached(list,sortColumn,sortDescending,extras).filter(({row:r,search})=>(!category||r[7]===category)&&(!unit||r[8]===unit)&&(!payor||r[10]===payor)&&(!payerType||r[13]===payerType)&&(!labExam||r[14]===labExam)&&(!from||!!r[dateBasis==='discharged'?6:5]&&r[dateBasis==='discharged'?6:5]>=from)&&(!to||!!r[dateBasis==='discharged'?6:5]&&r[dateBasis==='discharged'?6:5]<=to)&&(!quality||(quality==='revenue'?patientRevenue(r)===null:r[13]==='Belum terpetakan'))&&search.includes(text)).map(v=>v.row);
  },1);
  function cells(row,index,previewValues={}){
   const view=[...companyView.map(i=>row[i]),row[13],row[7],...extraColumns().map(f=>ui.formatCustom(previewValues[f.id]??ui.readCustom(row,f))),patientRevenue(row)];
   return '<tr>'+view.map((v,i)=>'<td'+([18,20,21].includes(i)||i===view.length-1?' class="rt-number"':'')+'>'+(i===3?'<button type="button" class="rowbtn" data-patients="detail" data-patient-key="'+esc(key(row))+'">'+esc(v||'—')+'</button>':esc(i===0?row[0]||index+1:i===5||i===6?fmt(v):
    ([18,20,21].includes(i)||i===view.length-1)?v===null||v===undefined?'—':money(v):v||'—'))+'</td>').join('')+'</tr>';
  }
+ function valueFor(row,index){return index===displayColumns().length-1?patientRevenue(row):index>=25?ui.formatCustom(ui.readCustom(row,extraColumns()[index-25])):index===24?row[7]:index===23?row[13]:row[companyView[index]];}
+ function grid(rows){const columns=displayColumns(),visible=i=>i===3||visibleColumns.has(columns[i]);return '<div class="pt-table-scroll" tabindex="0" role="region" aria-label="Tabel pasien, geser untuk melihat kolom lain" data-no-table-sort><table class="pt-table"><thead><tr>'+columns.map((label,i)=>'<th scope="col" '+(!visible(i)?'hidden ':'')+'aria-sort="'+(sortColumn===i?(sortDescending?'descending':'ascending'):'none')+'">'+act(esc(i===3?'Pasien':i===7?'Layanan':label)+'<span class="pt-sort-icon" aria-hidden="true">'+(sortColumn===i?(sortDescending?'↓':'↑'):'↕')+'</span>','sort','data-column="'+i+'" aria-label="Urutkan berdasarkan '+esc(label)+'"')+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+columns.map((label,i)=>{const v=valueFor(r,i),amount=[18,20,21,columns.length-1].includes(i);return '<td '+(!visible(i)?'hidden ':'')+'class="'+(i===3?'pt-identity':amount?'pt-amount':'')+'">'+(i===3?act('<strong>'+esc(r[4]||'—')+'</strong><small>RM '+esc(r[1]||'—')+' · Reg '+esc(r[2]||'—')+'</small>','detail','data-patient-key="'+esc(key(r))+'"','pt-patient-name'):esc(i===5||i===6?fmt(v):amount?v===null||v===undefined?'—':money(v):v||'—'))+'</td>';}).join('')+'</tr>').join('')+'</tbody></table></div>';}
+ function mobileRows(rows){return '<div class="pt-list" aria-label="Kunjungan pasien">'+rows.map(r=>act('<span class="pt-list-person"><strong>'+esc(r[4]||'—')+'</strong><small>RM '+esc(r[1]||'—')+' · Reg '+esc(r[2]||'—')+'</small><span>'+esc(r[8]||'—')+' · '+esc(r[9]||'—')+'</span></span><span class="pt-list-value"><time>'+esc(fmt(r[6]))+'</time><strong>'+esc(patientRevenue(r)===null?'—':money(patientRevenue(r)))+'</strong></span>'+chevron,'detail','data-patient-key="'+esc(key(r))+'"','pt-visit')).join('')+'</div>';}
  function results(){
-  const rows=selected(),pages=Math.max(1,Math.ceil(rows.length/size));page=Math.min(page,pages);
-  const counted=ui.analysisFilter?ui.analysisFilter(rows):rows;
-  const billing=counted.reduce((sum,r)=>sum+r[12],0),claims=counted.reduce((sum,r)=>sum+r[11],0);
-  const body=rows.slice((page-1)*size,page*size).map((r,i)=>cells(r,(page-1)*size+i)).join('');
-  const history=records('patient-imports').slice(-1)[0];
-  const missing=rows.filter(r=>r[13]==='Belum terpetakan').length;
-  const noRevenue=counted.filter(r=>patientRevenue(r)===null).length;
-  const insurance=counted.reduce((sum,r)=>sum+(patientRevenue(r)??0),0);
-  return '<p class="sub">'+rows.length.toLocaleString('id-ID')+' kunjungan di tabel · '+counted.length.toLocaleString('id-ID')+' masuk cakupan analisis · Pendapatan '+money(insurance)+'</p>'+
+  const rows=selected(),pages=Math.max(1,Math.ceil(rows.length/size));page=Math.max(1,Math.min(page,pages));
+  const counted=ui.analysisFilter?ui.analysisFilter(rows):rows,missing=rows.filter(r=>r[13]==='Belum terpetakan').length,noRevenue=rows.filter(r=>patientRevenue(r)===null).length;
+  const current=rows.slice((page-1)*size,page*size),filters=activeFilters(),columns=displayColumns();
+  const scopeInfo='<details class="pt-scope"><summary>Cakupan analisis '+chevron+'</summary><p>'+totalLabel(counted.length)+' dari '+totalLabel(rows.length)+' kunjungan masuk perhitungan pendapatan. Daftar tetap menampilkan seluruh kunjungan sesuai filter.</p></details>';
+  return '<div class="pt-filter-chips">'+filters.map(f=>act(esc(f.value)+' <span aria-hidden="true">×</span>','remove-filter','data-filter="'+f.id+'" aria-label="Hapus filter '+esc(f.label)+'"','pt-chip')).join('')+(filters.length||query?act('Reset','reset'):'')+scopeInfo+'</div>'+
+   '<div class="pt-view-tools"><label>Urutkan<select id="patients-order" aria-label="Urutkan kunjungan">'+options([["6:desc","Keluar terbaru"],["6:asc","Keluar terlama"],["3:asc","Nama A–Z"],["3:desc","Nama Z–A"],[String(columns.length-1)+":desc","Pendapatan terbesar"],[String(columns.length-1)+":asc","Pendapatan terkecil"]],sortColumn+':'+(sortDescending?'desc':'asc'))+'</select></label><div class="pt-view-switch" role="group" aria-label="Tampilan pasien">'+act('Daftar','view','data-view="list" aria-pressed="'+(viewMode==='list'||viewMode==='auto'&&!!globalThis.matchMedia?.('(max-width:760px)').matches)+'"')+act('Tabel','view','data-view="table" aria-pressed="'+(viewMode==='table'||viewMode==='auto'&&!globalThis.matchMedia?.('(max-width:760px)').matches)+'"')+'</div></div>'+
    (from&&to&&from>to?'<p role="alert">Tanggal sampai harus sama dengan atau setelah tanggal dari.</p>':'')+
-   info('Pendapatan memakai Total Asuransi jika terisi dan bukan 0; jika kosong atau 0 memakai Total Billing. '+counted.filter(r=>patientRevenueSource(r)==='Total Billing').length.toLocaleString('id-ID')+' kunjungan memakai Total Billing. Kedua kolom tidak dijumlahkan. Total Billing sumber: '+money(billing)+'; InaCBGs / e-Klaim: '+money(claims),'Info pendapatan')+
-   (noRevenue?'<p class="sub">'+noRevenue.toLocaleString('id-ID')+' kunjungan belum memiliki nilai pendapatan dari Total Asuransi maupun Total Billing.</p>':'')+
-   (missing?'<p class="sub">'+missing+' kunjungan belum terpetakan. Lengkapi nama penjamin di Ref Direktori.</p>':'')+
-   table(displayColumns(),body||'<tr><td colspan="'+displayColumns().length+'">Belum ada data yang sesuai. Pilih Upload Excel untuk memuat laporan.</td></tr>')+
-   '<div class="actions">'+button('Sebelumnya','data-patients="previous" '+(page===1?'disabled':''))+
-   '<span>Halaman '+page+' / '+pages+'</span>'+button('Berikutnya','data-patients="next" '+(page===pages?'disabled':''))+'</div>'+
-   (history?'<p class="sub">Upload terakhir '+esc(history.fileName)+' · '+history.added+' baru · '+history.updated+' diperbarui · '+history.unchanged+' sama.'+(history.skipped?' '+history.skipped+' baris bermasalah dilewati.':'')+'</p>':'')+importHistory();
+   (noRevenue?'<div class="pt-warning"><span>'+totalLabel(noRevenue)+' kunjungan tanpa pendapatan</span>'+act(quality==='revenue'?'Tampilkan semua':'Periksa','quality','data-quality="revenue"')+'</div>':'')+
+   (missing?'<details class="pt-quality"><summary>'+totalLabel(missing)+' kunjungan belum terpetakan</summary><p>Lengkapi nama penjamin di Ref Direktori.</p>'+act('Lihat kunjungan','quality','data-quality="unmapped"')+'</details>':'')+
+   '<div class="pt-results" data-view-mode="'+viewMode+'">'+(rows.length?grid(current)+mobileRows(current):'<div class="pt-empty"><strong>Tidak ada kunjungan yang sesuai</strong><p>Ubah filter atau unggah laporan pasien.</p>'+act('Reset filter','reset')+'</div>')+'</div>'+
+   '<div class="pt-pagination"><span>'+totalLabel(rows.length?(page-1)*size+1:0)+'–'+totalLabel(Math.min(page*size,rows.length))+' dari '+totalLabel(rows.length)+' kunjungan</span><div>'+act('‹','previous','aria-label="Halaman sebelumnya" '+(page===1?'disabled':''))+'<span>'+page+' / '+pages+'</span>'+act('›','next','aria-label="Halaman berikutnya" '+(page===pages?'disabled':''))+'</div><label class="pt-page-size"><select id="patients-size" aria-label="Kunjungan per halaman">'+options([['25','25 / halaman'],['50','50 / halaman'],['100','100 / halaman']],String(size))+'</select></label></div>'+importHistory();
  }
+ function refresh(){const summary=document.getElementById('patients-summary');if(summary)summary.innerHTML=metrics();const count=document.getElementById('patients-filter-count');if(count)count.textContent=activeFilters().length?String(activeFilters().length):'';document.getElementById('patients-results').innerHTML=results();}
+ function syncInputs(){for(const [id,,value] of filterDefinitions()){const el=document.getElementById('patients-'+id);if(el)el.value=value;}for(const [id,value] of [['query',query],['from',from],['to',to],['date-basis',dateBasis]]){const el=document.getElementById('patients-'+id);if(el)el.value=value;}}
+ function closeTools(){document.querySelectorAll?.('.pt-disclosure[open]').forEach(d=>d.open=false);}
+ function exportRows(){const headers=displayColumns(),indices=headers.map((_,i)=>i).filter(i=>i===3||visibleColumns.has(headers[i]));const safe=v=>{let text=String(v??'');if(/^[\s]*[=+@-]/.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"';};const csv=[indices.map(i=>safe(headers[i])).join(','),...selected().map(r=>indices.map(i=>safe(valueFor(r,i))).join(','))].join('\r\n');const url=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='runtut-data-pasien.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  function importHistory(){const imports=records('patient-imports');return '<details><summary>Riwayat upload ('+imports.length+')</summary>'+table(['File / waktu','Sheet / profil','Baris valid','Dilewati','Pengunggah','Aksi'],imports.slice().reverse().map((r,i)=>'<tr><td>'+esc(r.fileName)+'<div class="sub">'+esc(r.uploadedAt)+'</div></td><td>'+esc(r.sheet||'–')+' / '+esc(r.profileName||'–')+'</td><td>'+Number(r.count??r.added??0)+'</td><td>'+Number(r.skipped||0)+'</td><td>'+esc(r.actor||'Manager')+'</td><td>'+(i===0&&r.undo?button('Batalkan impor terakhir','data-patients="undo" data-import-id="'+esc(r.id)+'"'):'–')+'</td></tr>').join('')||'<tr><td colspan="6">Belum ada upload.</td></tr>')+'</details>'}
  function dialog(){
   if(ui.pendingUpload?.()){show('Upload tertunda','<p>Upload sebelumnya sudah masuk antrean dan belum aktif. Lanjutkan antrean tersebut terlebih dahulu.</p><div class="actions">'+button('Lanjutkan upload tertunda','data-upload-resume="true"','',true)+button('Batalkan antrean','data-upload-discard="true"')+'</div>');return;}
@@ -160,9 +159,13 @@ export function createPatients(ui){
    try{const sheets=patientSheets(await readPatientDocument(file,p=>{if(current===request&&f.isConnected)area.textContent=p.message;}));if(current!==request||!f.isConnected||workspace!==data())return true;if(!sheets.length)throw Error('Tidak ada sheet data.');fileName=file.name;sections=sheets;refSheet=sections.findIndex(s=>norm(s.name)==='ref');if(refSheet>=0)refMapping=referenceGuess(sections[refSheet]);const raw=sections.findIndex(s=>norm(s.name)==='raw');chooseSheet(raw>=0?raw:sections.reduce((best,s,i)=>Object.values(guessMapping(s.rows[s.header]||[])).filter(v=>v>=0).length>Object.values(guessMapping(sections[best].rows[sections[best].header]||[])).filter(v=>v>=0).length?i:best,0));}
    catch(e){if(current===request&&f.isConnected)area.textContent=e.message}return true;
   }
+  if(target.dataset?.patientColumn!==undefined){const label=displayColumns()[Number(target.dataset.patientColumn)];if(label&&label!=='Nama Pasien'){target.checked?visibleColumns.add(label):visibleColumns.delete(label);refresh();}return true;}
+  if(target.id==='patients-order'){const [col,direction]=target.value.split(':');sortColumn=Number(col);sortDescending=direction==='desc';page=1;refresh();return true;}
+  if(target.id==='patients-size'){if([25,50,100].includes(Number(target.value)))size=Number(target.value);page=1;refresh();return true;}
+  if(target.id==='patients-date-basis'){dateBasis=target.value==='admitted'?'admitted':'discharged';page=1;refresh();return true;}
   const filters={'patients-query':v=>query=v,'patients-category':v=>category=v,'patients-unit':v=>unit=v,
    'patients-payor':v=>payor=v,'patients-type':v=>payerType=v,'patients-lab-exam':v=>labExam=v,'patients-from':v=>from=v,'patients-to':v=>to=v};
-  if(filters[target.id]){filters[target.id](target.value);page=1;document.getElementById('patients-results').innerHTML=results();return true}
+  if(filters[target.id]){filters[target.id](target.value);page=1;refresh();return true}
   return false;
  }
  const undoModules=['patient-buckets','ref-directory','patient-source-directory','patient-extra-buckets','patient-import-profiles'];
@@ -183,10 +186,17 @@ export function createPatients(ui){
   const {added,updated,unchanged}=pending,history={id:ui.unique(),fileName,sheet:sections[selectedSheet].name,profileName,mapping:{...mapping},refSheet:sections[refSheet]?.name||'',count:pending.rows.length,added,updated,unchanged,skipped:pending.errors.length,actor:ui.actor?.()||'Manager',uploadedAt:new Date().toISOString(),undo:{...compactImportUndo(before,data().records),after:fingerprint()}};
   data().records['patient-imports']=[...records('patient-imports').map(({undo,...r})=>r),history];return {page:'patients',uploadCount:pending.rows.length,message:pending.rows.length+' kunjungan tersimpan. '+pending.errors.length+' baris dilewati.'};
  }
- return {view,change,mutate,all,sort(column,descending){sortColumn=column;sortDescending=descending;page=1;document.getElementById('patients-results').innerHTML=results()},click(d){
+ return {view,change,mutate,all,sort(column,descending){sortColumn=column;sortDescending=descending;page=1;refresh()},click(d){
+  if(d.patients==='sort'){const column=Number(d.column);sortDescending=sortColumn===column?!sortDescending:false;sortColumn=column;page=1;refresh();document.querySelector?.('[data-patients=sort][data-column="'+column+'"]')?.focus({preventScroll:true});}
+  if(d.patients==='view'){viewMode=d.view==='list'?'list':'table';refresh();}
+  if(d.patients==='close-tools')closeTools();
+  if(d.patients==='export')exportRows();
+  if(d.patients==='quality'){quality=quality===d.quality?'':d.quality;page=1;refresh();}
+  if(d.patients==='reset'){query=category=unit=payor=payerType=labExam=from=to=quality='';page=1;syncInputs();refresh();}
+  if(d.patients==='remove-filter'){const clear={category:()=>category='',unit:()=>unit='',payor:()=>payor='',type:()=>payerType='', 'lab-exam':()=>labExam='',from:()=>from='',to:()=>to='',quality:()=>quality=''};clear[d.filter]?.();page=1;syncInputs();refresh();}
   if(d.patients==='upload')dialog();
   if(d.patients==='detail'){const row=enriched().find(r=>key(r)===d.patientKey);if(row)ui.detail(row)}
   if(d.patients==='undo'){const r=records('patient-imports').find(r=>r.id===d.importId);if(r?.undo)show('Batalkan impor terakhir',form('patient-undo','<p>Memulihkan data pasien, pemetaan, dan referensi sebelum upload '+esc(r.fileName)+'. Perubahan setelah impor harus belum terjadi.</p>','Pulihkan data sebelum impor','data-id="'+esc(r.id)+'"'));}
-  if(d.patients==='previous'||d.patients==='next'){page+=d.patients==='next'?1:-1;document.getElementById('patients-results').innerHTML=results()}
+  if(d.patients==='previous'||d.patients==='next'){page+=d.patients==='next'?1:-1;refresh()}
  }};
 }

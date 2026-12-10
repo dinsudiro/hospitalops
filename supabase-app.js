@@ -1,6 +1,6 @@
 import {createIdleGuard,installIdleGuard,mfaRequired,safeQrSource} from './runtut-security.js?v=20261210-security1';
 import {memoizeBounded,delayedTask} from './runtut-performance.js?v=20261209-smooth1';
-import {installRuntutUI} from './runtut-ui.js?v=20261206-runtut1';
+import {installRuntutUI} from './runtut-ui.js?v=20261210-patients1';
 import {createAccountsUI} from './hospitalops-accounts.js?v=20261206-managed1';
 import {validateAuthForm,authErrorMessage,authCallbackIssue,cleanAuthUrl} from './hospitalops-auth.js?v=20261210-security1';
 import {installTableSorting} from './hospitalops-table-sort.js?v=20261209-smooth1';
@@ -15,7 +15,7 @@ import {createTargets} from './hospitalops-targets.js?v=20261209-smooth1';
 import {createVisuals} from './hospitalops-visuals.js?v=20261209-smooth1';
 import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261209-smooth1';
 import {createAnalysisScope} from './hospitalops-analysis-scope.js?v=20261209-smooth1';
-import {createPatients} from './hospitalops-patients.js?v=20261209-uploadv2';
+import {createPatients} from './hospitalops-patients.js?v=20261210-patients1';
 import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
@@ -83,8 +83,8 @@ function render(){
   if(updateChrome){chromeKey=nextChrome;
   const visible=[...modules,...data().custom].filter(allowed).filter(m=>canAdmin()||m[0]==='my-workspace');
   const groups=[...new Set(visible.map(m=>m[3]))];
-  document.querySelector('#sidebar').innerHTML='<div class="brand"><span class="logo"><img src="./runtut.svg" alt=""></span><div>runtut</div></div><button class="org" data-action="org"><span class="orgmark">'+initials(org().name)+'</span><span>'+esc(org().name)+'<small>Organisasi</small></span>'+icon('chev')+'</button><nav>'+groups.map(g=>'<span class="navlabel">'+esc(g.toUpperCase())+'</span>'+visible.filter(m=>m[3]===g).map(m=>'<button class="navbtn '+(page===m[0]?'active':'')+'" '+nav(m[0])+(page===m[0]?' aria-current="page"':'')+'>'+icon(m[2])+esc(m[1])+'</button>').join('')).join('')+(!canAdmin()?'<button class="navbtn" data-action="org">Akun &amp; Organisasi</button>':'')+'</nav><footer><div class="person"><span class="avatar" aria-hidden="true">'+initials(accountName())+'</span><span>'+esc(accountName())+'<small>'+esc(accountRole())+'</small></span></div></footer>';
-  document.querySelector('#topbar').innerHTML='<button class="iconbtn mobile" data-action="menu" aria-label="Buka menu">'+icon('menu')+'</button><div class="bread"><span>'+esc(org().name)+'</span><span>/</span><strong>'+esc(mod(page)[1])+'</strong></div><div class="tools"><span class="badge"><i class="dot"></i> Supabase</span><button class="iconbtn" data-action="notifications" aria-label="Pengaturan notifikasi">'+icon('bell')+'</button></div>';
+  document.querySelector('#sidebar').innerHTML='<div class="brand"><span class="logo"><img src="./runtut.svg" alt=""></span><div>runtut</div><button type="button" class="nav-toggle" data-action="sidebar-collapse" aria-label="Ciutkan atau perluas navigasi" title="Ciutkan atau perluas navigasi">'+icon('menu')+'</button></div><button class="org" data-action="org"><span class="orgmark">'+initials(org().name)+'</span><span>'+esc(org().name)+'<small>Organisasi</small></span>'+icon('chev')+'</button><nav>'+groups.map(g=>'<details class="nav-group" '+(visible.some(m=>m[3]===g&&m[0]===page)||g==='Ruang kerja'?'open':'')+'><summary>'+esc(g)+'</summary>'+visible.filter(m=>m[3]===g).map(m=>'<button title="'+esc(m[1])+'" aria-label="'+esc(m[1])+'" class="navbtn '+(page===m[0]?'active':'')+'" '+nav(m[0])+(page===m[0]?' aria-current="page"':'')+'>'+icon(m[2])+'<span class="nav-text">'+esc(m[1])+'</span></button>').join('')+'</details>').join('')+(!canAdmin()?'<button class="navbtn" data-action="org">Akun &amp; Organisasi</button>':'')+'</nav><footer><button class="person" data-action="org" aria-label="Buka akun"><span class="avatar" aria-hidden="true">'+initials(accountName())+'</span><span>'+esc(accountName())+'<small>'+esc(accountRole())+'</small></span></button></footer>';
+  document.querySelector('#topbar').innerHTML='<button class="iconbtn mobile" data-action="menu" aria-label="Buka menu">'+icon('menu')+'</button><div class="bread"><span>'+esc(org().name)+'</span><span>/</span><strong>'+esc(mod(page)[1])+'</strong></div><div class="tools"><button type="button" class="rt-connection" data-action="connection" aria-label="Status penyimpanan" title="Status penyimpanan">'+icon('tasks')+'</button><button class="iconbtn" data-action="notifications" aria-label="Pengaturan notifikasi">'+icon('bell')+'</button></div>';
   }
   const content=document.querySelector('#content');
   const views={'analysis-scope':analysisScope.view,ucc:growth.uccView,'b2b-insights':growth.rfmView,accounts:accountAdmin.view,overview,'my-workspace':workspace.view,'workspace-team':team.view,patients:patientData.view,directory:()=>directory.view()+patientFields.sourcesPanel(),'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
@@ -364,6 +364,9 @@ function editAds(id){
  show(a?'Edit kinerja iklan':'Tambah iklan',form('ads',label('Nama iklan',input('name',a?.name,'text','required maxlength="140"'))+label('Campaign terkait',select('campaign',[['','Pilih campaign'],...Object.entries(campaigns())],a?.campaign,'required'))+['budget','spend','leads','booking'].map((f,i)=>label(['Anggaran (Rp)','Realisasi (Rp)','Lead iklan','Booking'][i],input(f,a?.[f]??0,'number','required min="0" max="1000000000000" step="1"'))).join('')+'<p class="sub" id="ads-error" aria-live="polite"></p>','Simpan','data-id="'+esc(a?.id||'')+'"'));
 }
 function action(name){
+ if(name==='sidebar-collapse'){document.body.dataset.sidebar=document.body.dataset.sidebar==='compact'?'full':'compact';return;}
+
+ if(name==='connection'){show('Penyimpanan','<p>'+esc(org().uploadPending?'Ada upload tertunda. Data baru belum diaktifkan.':working?'Perubahan sedang diproses.':org().patientLoadError?'Data pasien belum selesai dimuat.':!org().patientsReady?'Data pasien sedang dimuat.':'Data organisasi telah dimuat.')+'</p><p class="sub">Data tersimpan di Supabase. Status hasil penyimpanan ditampilkan setelah setiap perubahan.</p>');return;}
  if(name==='menu'){document.querySelector('#sidebar').classList.toggle('open');return}
  if(name==='close'){modal.close();return}
  if(name==='org')workspaceSettings();
