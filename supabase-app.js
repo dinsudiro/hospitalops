@@ -1,12 +1,13 @@
+import {createIdleGuard,installIdleGuard,mfaRequired,safeQrSource} from './runtut-security.js?v=20261210-security1';
 import {memoizeBounded,delayedTask} from './runtut-performance.js?v=20261209-smooth1';
 import {installRuntutUI} from './runtut-ui.js?v=20261206-runtut1';
 import {createAccountsUI} from './hospitalops-accounts.js?v=20261206-managed1';
-import {validateAuthForm,authErrorMessage,authCallbackIssue,cleanAuthUrl} from './hospitalops-auth.js?v=20261209-uploadv2';
+import {validateAuthForm,authErrorMessage,authCallbackIssue,cleanAuthUrl} from './hospitalops-auth.js?v=20261210-security1';
 import {installTableSorting} from './hospitalops-table-sort.js?v=20261209-smooth1';
 import {createDispositions} from './hospitalops-dispositions.js?v=20261209-smooth1';
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261209-smooth1';
 import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261209-smooth1';
-import {createGrowth} from './runtut-growth.js?v=20261209-uccfee1';
+import {createGrowth} from './runtut-growth.js?v=20261210-security1';
 import {createDirectory} from './hospitalops-directory.js?v=20261209-smooth1';
 import {createWorkspace} from './hospitalops-workspace.js?v=20261209-smooth1';
 import {createTeam} from './hospitalops-team.js?v=20261209-smooth1';
@@ -18,9 +19,9 @@ import {createPatients} from './hospitalops-patients.js?v=20261209-uploadv2';
 import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
- watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
+ mfaStatus, enrollMfa, verifyMfa, watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
  createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
-} from './supabase-client.js?v=20261209-uploadv2';
+} from './supabase-client.js?v=20261210-security1';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -388,22 +389,23 @@ function accountView(mode){
   authMode=mode;shell.hidden=true;gate.hidden=false;
   const brand='<div class="auth-brand">'+'<img src="./runtut.svg" alt="">'+'<strong>runtut</strong></div>';
   const status='<p id="accountMessage" class="auth-message" role="status">'+esc(accountMessage)+'</p><p id="accountError" role="alert"></p>';
+  if(mode==='mfa'){gate.innerHTML=brand+'<h1>Verifikasi autentikator</h1><form class="form" data-form="security-mfa">'+label('Kode autentikator',input('code','','text','required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"'))+status+'<button type="submit" class="btn primary">Verifikasi</button></form>'+button('Keluar dari akun','data-account="logout"');return;}
   if(mode==='loading'){gate.innerHTML=brand+'<h1>Memuat akun</h1><p role="status">Memeriksa sesi masuk…</p>';return;}
   if(mode==='workspaces'){
     const entries=state.orgs.map(o=>button(o.name,'data-open-org="'+esc(o.id)+'"','brand')).join('');
     gate.innerHTML=brand+'<h1>Organisasi saya</h1><p class="sub">'+esc(accountName())+'<br>'+esc(currentUser.email)+'</p>'+status+
       (state.orgs.length?'<p>Pilih rumah sakit untuk membuka ruang kerja.</p>':'<p>Belum ada organisasi yang terhubung dengan akun ini. Untuk bergabung dengan RS yang sudah ada, berikan ID akun di bawah kepada pemilik organisasi.</p>')+
       '<div class="auth-organizations">'+entries+'</div><div class="actions">'+(state.orgs.some(o=>o.role==='owner')?button('Buat organisasi RS','data-account="create"','plus',true):'')+button('Akses organisasi tim','data-account="join"')+'</div>'+
-      '<details><summary>ID akun untuk akses organisasi</summary><p><code class="auth-uid">'+esc(currentUser.uid)+'</code></p>'+button('Salin ID akun','data-account="copy-uid"')+'<p class="sub">Mendaftar akun belum memberikan akses ke data RS. Pemilik organisasi menentukan aksesnya.</p></details>'+button('Keluar dari akun','data-account="logout"');return;
+      '<details><summary>ID akun untuk akses organisasi</summary><p><code class="auth-uid">'+esc(currentUser.uid)+'</code></p>'+button('Salin ID akun','data-account="copy-uid"')+'<p class="sub">Mendaftar akun belum memberikan akses ke data RS. Pemilik organisasi menentukan aksesnya.</p></details>'+button('Keamanan akun','data-account="security"')+button('Keluar dari akun','data-account="logout"');return;
   }
   if(mode==='recovery'||mode==='setup'){
-    gate.innerHTML=brand+'<h1>'+(mode==='setup'?'Buat password pribadi':'Buat kata sandi baru')+'</h1><p class="sub">'+esc(currentUser?.email||'')+'</p><form class="form" data-form="'+(mode==='setup'?'setup-password':'recovery')+'">'+label('Kata sandi baru',input('password','','password','required minlength="8" autocomplete="new-password"'))+label('Ulangi kata sandi baru',input('confirmPassword','','password','required minlength="8" autocomplete="new-password"'))+status+'<button type="submit" class="btn primary">Simpan kata sandi baru</button></form><p class="sub">Minimal 8 karakter. Setelah berhasil, masuk kembali menggunakan kata sandi baru.</p>';return;
+    gate.innerHTML=brand+'<h1>'+(mode==='setup'?'Buat password pribadi':'Buat kata sandi baru')+'</h1><p class="sub">'+esc(currentUser?.email||'')+'</p><form class="form" data-form="'+(mode==='setup'?'setup-password':'recovery')+'">'+label('Kata sandi baru',input('password','','password','required minlength="12" autocomplete="new-password"'))+label('Ulangi kata sandi baru',input('confirmPassword','','password','required minlength="12" autocomplete="new-password"'))+status+'<button type="submit" class="btn primary">Simpan kata sandi baru</button></form><p class="sub">Minimal 12 karakter. Setelah berhasil, masuk kembali menggunakan kata sandi baru.</p>';return;
   }
   const isRegister=mode==='register',isReset=mode==='password',isResend=mode==='resend',title=isRegister?'Buat akun staf':isReset?'Lupa kata sandi':isResend?'Verifikasi email':'Masuk ke runtut';
   const intro=isRegister?'Gunakan email pribadi atau email kerja yang dapat Anda akses. Akun dapat ditautkan ke organisasi oleh pemilik RS.':isReset?'Kami akan mengirim tautan untuk membuat kata sandi baru.':isResend?'Kirim ulang tautan verifikasi, lalu buka tautannya pada browser yang sama.':'Akun staf didaftarkan oleh Administrator atau Manager rumah sakit.';
   const fields=(isRegister?label('Nama lengkap',input('name','','text','required maxlength="100" autocomplete="name"')):'')+label('Email',input('email',accountEmail||currentUser?.email||'','email','required autocomplete="email" inputmode="email"'))+
-    (isReset||isResend?'':label('Kata sandi',input('password','','password','required '+(isRegister?'minlength="8" ':'')+'autocomplete="'+(isRegister?'new-password':'current-password')+'"')))+
-    (isRegister?label('Ulangi kata sandi',input('confirmPassword','','password','required minlength="8" autocomplete="new-password"'))+'<p class="sub">Minimal 8 karakter.</p>':'');
+    (isReset||isResend?'':label('Kata sandi',input('password','','password','required '+(isRegister?'minlength="12" ':'')+'autocomplete="'+(isRegister?'new-password':'current-password')+'"')))+
+    (isRegister?label('Ulangi kata sandi',input('confirmPassword','','password','required minlength="12" autocomplete="new-password"'))+'<p class="sub">Minimal 12 karakter.</p>':'');
   gate.innerHTML=brand+'<h1>'+title+'</h1><p class="sub">'+intro+'</p><form class="form" data-form="'+mode+'">'+fields+status+'<button type="submit" class="btn primary">'+(isReset?'Kirim tautan pemulihan':isResend?'Kirim ulang verifikasi':isRegister?'Daftar akun':'Masuk')+'</button></form><div class="actions">'+(mode==='login'?button('Lupa kata sandi','data-account="password"'):button('Kembali ke login','data-account="login"'))+'</div><p class="auth-demo-link"><a href="./demo.html">Jelajahi demo runtut</a></p>';
 }
 function cloudError(error){const message=authErrorMessage(error),target=modal.open?modal.querySelector('#cloudError'):gate.querySelector('#accountError');if(target&&(!gate.hidden||modal.open)){target.textContent=message;return;}if(shell.hidden){gate.innerHTML='<h1>runtut</h1><p role="alert">'+esc(message)+'</p>'+button('Coba lagi','data-account="retry"')+button('Kembali ke login','data-account="login"');}else toast(message);}
@@ -426,21 +428,39 @@ async function openOrganization(id){
   void warmPatients(loaded);
 }
 async function refreshAccount(user){
-  currentUser=user;
+  currentUser=user;idleGuard.reset();
   clearWorkspace();
   if(!user&&authMode==='recovery')accountMessage='Sesi pemulihan berakhir. Silakan masuk atau minta tautan baru.';
   accountView(user?'loading':'login');
   if(user?.app_metadata?.hospitalops_password_pending){accountView('setup');return;}
   if(!user){if(startupAuthIssue){cloudError(startupAuthIssue);startupAuthIssue=null;}return;}
   try{
+    const assurance=await mfaStatus();
+    if(currentUser!==user)return;
+    if(mfaRequired(assurance)){securityFactorId=assurance.factors[0]?.id||'';accountView('mfa');return;}
     const organizations=await listOrganizations(user.uid);
     if(currentUser!==user)return;
     state.orgs=organizations;
     accountView('workspaces');
   }catch(error){if(currentUser===user)cloudError(error)}
 }
+let securityFactorId='';
+async function securitySettings(){
+ const status=await mfaStatus();securityFactorId='';
+ show('Keamanan akun','<p>Autentikator: <strong>'+esc(status.factors.length?'Aktif':'Belum aktif')+'</strong></p>'+(status.factors.length?'':button('Aktifkan autentikator','data-account="setup-mfa"'))+'<p class="sub">Sesi tampilan dikunci setelah 30 menit tanpa aktivitas. Upload yang sedang berjalan ditunggu sampai selesai. Antrean upload tertunda tetap disimpan untuk pemulihan.</p><p class="sub">Gunakan perangkat tepercaya. Antrean upload lokal belum dienkripsi aplikasi; keluar akun tidak menghapusnya. Gunakan Batalkan antrean pada Data Pasien bila tidak diperlukan.</p>');
+}
+async function setupMfa(){
+ const result=await enrollMfa();securityFactorId=result.id;
+ const qr=safeQrSource(result.totp?.qr_code);
+ show('Aktifkan autentikator',form('security-mfa', '<p>Pindai QR dengan aplikasi autentikator, lalu masukkan kode 6 digit. Simpan akses pemulihan autentikator di tempat aman.</p>'+(qr?'<img alt="QR autentikator akun runtut" width="220" height="220" src="'+esc(qr)+'">':'')+'<details><summary>Kunci pengaturan manual</summary><code>'+esc(result.totp?.secret||'')+'</code></details>'+label('Kode autentikator',input('code','','text','required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"')),'Verifikasi & aktifkan'));
+}
+const idleGuard=createIdleGuard({active:()=>!!currentUser,busy:()=>working,expire:async()=>{clearWorkspace();accountMessage='Sesi dikunci setelah 30 menit tanpa aktivitas. Silakan masuk kembali.';try{await logout();}catch{currentUser=null;accountView('login');}}});
+installIdleGuard(idleGuard);
+modal.addEventListener('close',()=>{if(!modal.open){modal.replaceChildren();securityFactorId='';}});
 function accountAction(action){
   if(action==='logout')return logout();
+  if(action==='security')return securitySettings().catch(cloudError);
+  if(action==='setup-mfa')return setupMfa().catch(cloudError);
   if(action==='copy-uid'){return navigator.clipboard.writeText(currentUser.uid).then(()=>toast('ID akun tersalin.'),()=>toast('Salin ID akun yang ditampilkan secara manual.'));}
   if(action==='link-pic'){if(!['owner','manager','director'].includes(state.workspace?.role))return;modal.close();goto('workspace-team');team.click({team:'tab',teamId:'members'});return;}
   if(['login','register','password','resend'].includes(action)){accountEmail=gate.querySelector('[name="email"]')?.value||accountEmail;accountMessage='';accountView(action);return;}
@@ -458,10 +478,11 @@ function accountAction(action){
 }
 function workspaceSettings(){
   const org=state.workspace,linkedPic=team.staff().find(p=>p.userId===currentUser.uid&&!p.synthetic);
-  show('Akun & Organisasi','<h3>'+esc(accountName())+'</h3><p>'+esc(currentUser.email)+'<br>Peran: '+esc(accountRole())+'</p><p>Profil PIC: <strong>'+esc(linkedPic?.name||'Belum ditautkan')+'</strong></p><p class="sub">ID akun <code class="auth-uid">'+esc(currentUser.uid)+'</code></p><div class="actions">'+button('Salin ID akun','data-account="copy-uid"')+(['owner','manager','director'].includes(org.role)&&allowed(mod('workspace-team'))?button('Kelola penautan PIC','data-account="link-pic"'):'')+'</div><p class="sub">Penautan PIC memakai ID akun. Nama yang sama tidak otomatis memberi akses atau memindahkan kontribusi.</p><hr><p><strong>'+esc(org.name)+'</strong></p><p class="sub">ID organisasi <code>'+esc(org.id)+'</code></p><div class="actions">'+button('Pindah organisasi','data-account="choose"')+button('Keluar dari akun','data-account="logout"')+'</div>'+(canAdmin()?'<div class="actions">'+button('Kelola akun staf','data-nav="accounts"')+'</div>':'') );
+  show('Akun & Organisasi','<h3>'+esc(accountName())+'</h3><p>'+esc(currentUser.email)+'<br>Peran: '+esc(accountRole())+'</p><p>Profil PIC: <strong>'+esc(linkedPic?.name||'Belum ditautkan')+'</strong></p><p class="sub">ID akun <code class="auth-uid">'+esc(currentUser.uid)+'</code></p><div class="actions">'+button('Salin ID akun','data-account="copy-uid"')+(['owner','manager','director'].includes(org.role)&&allowed(mod('workspace-team'))?button('Kelola penautan PIC','data-account="link-pic"'):'')+'</div><p class="sub">Penautan PIC memakai ID akun. Nama yang sama tidak otomatis memberi akses atau memindahkan kontribusi.</p><hr><p><strong>'+esc(org.name)+'</strong></p><p class="sub">ID organisasi <code>'+esc(org.id)+'</code></p><div class="actions">'+button('Pindah organisasi','data-account="choose"')+button('Keamanan akun','data-account="security"')+button('Keluar dari akun','data-account="logout"')+'</div>'+(canAdmin()?'<div class="actions">'+button('Kelola akun staf','data-nav="accounts"')+'</div>':'') );
 }
 async function handleAccount(form,values){
   const kind=form.dataset.form;
+  if(kind==='security-mfa'){if(!securityFactorId)throw Error('Buka ulang pengaturan autentikator.');await verifyMfa(securityFactorId,values.code);securityFactorId='';modal.close();await refreshAccount(currentUser);return;}
   if(kind==='create-staff'){await accountAdmin.create(values);const id=state.workspace.id;modal.close();await openOrganization(id);goto('accounts');toast('Akun staf dibuat. Staf wajib mengganti password saat masuk pertama.');return;}
   if(['login','register','password','resend','recovery','setup-password'].includes(kind)){
     const v=validateAuthForm(kind==='setup-password'?'recovery':kind,values);if(v.email)accountEmail=v.email;
@@ -599,7 +620,7 @@ document.addEventListener('submit',async e=>{
  const f=e.target,kind=f.dataset.form;if(!kind)return;e.preventDefault();
  if(working)return;
  const v=Object.fromEntries(new FormData(f));
- if(['login','register','password','resend','recovery','setup-password','create-staff','create-org','join-org','grant-manager'].includes(kind)){
+ if(['security-mfa','login','register','password','resend','recovery','setup-password','create-staff','create-org','join-org','grant-manager'].includes(kind)){
   working=true;
   const submit=f.querySelector('button[type="submit"],button.primary'),previousText=submit?.textContent;if(submit){submit.disabled=true;submit.textContent='Memproses…';}
   try{await handleAccount(f,v)}catch(error){cloudError(error)}finally{working=false;if(submit?.isConnected){submit.disabled=false;submit.textContent=previousText;}}

@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="id">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://uqudukqefyfqgkbhldys.supabase.co wss://uqudukqefyfqgkbhldys.supabase.co; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>runtut | Operasional &amp; Pertumbuhan Healthcare</title>
 <link rel="icon" type="image/svg+xml" href="./runtut.svg">
 <meta name="theme-color" content="#087960">
@@ -214,11 +216,5 @@ dialog::backdrop { background: #12382d75; }
 <div class="main"><header class="topbar" id="topbar"></header><main class="content" id="content"></main></div>
 </div>
 <dialog id="modal" aria-labelledby="modal-title"></dialog><div id="toast" class="toast" role="status" hidden></div>
-<script type="module">
-  import('./supabase-app.js?v=20261209-uccfee1').catch(() => {
-    const gate=document.querySelector('#account');gate.hidden=false;
-    document.querySelector('.shell').hidden=true;
-    gate.innerHTML='<h1>runtut</h1><p role="alert">Halaman login belum dapat dimuat. Periksa koneksi lalu muat ulang halaman.</p><a class="btn" href="./index.html">Muat ulang login</a> <a class="btn" href="./demo.html">Buka demo</a>';
-  });
-</script>
+<script type="module" src="./runtut-entry.js?v=20261210-security1"></script>
 </body></html>

@@ -1,8 +1,8 @@
 import {visitFields,visitRecord,visitRow,visitEntry,valueRecord,valueRow,bucketRows} from './hospitalops-patient-row-adapter.js?v=20261209-smooth1';
 import {uploadQueue} from './runtut-upload-queue.js?v=20261209-rows1';
 import {prepareBoundedUpload,upgradeUpload,transmitUpload} from './runtut-upload-transport.js?v=20261209-uploadv2';
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/+esm';
-import {createAuth} from './hospitalops-auth.js?v=20261209-uploadv2';
+import { createClient } from './supabase-sdk-2.119.0.mjs';
+import {createAuth} from './hospitalops-auth.js?v=20261210-security1';
 import { supabaseUrl, publishableKey } from './supabase-config.js';
 
 const client = createClient(supabaseUrl, publishableKey, {
@@ -170,3 +170,7 @@ export async function discardPatientUpload(workspace){
  const result=await client.rpc('hospitalops_cancel_upload',{target_workspace:workspace.id,target_upload:meta.id});if(result.error?.code==='55000')throw Error('Upload sudah tersimpan. Pilih Lanjutkan upload tertunda untuk memuat hasilnya.');unwrap(result);
  await uploadQueue.remove(scope);workspace.uploadPending=null;
 }
+
+export async function mfaStatus(){const level=unwrap(await client.auth.mfa.getAuthenticatorAssuranceLevel()),factors=unwrap(await client.auth.mfa.listFactors());return {...level,factors:(factors.totp||[]).filter(f=>f.status==='verified')};}
+export async function enrollMfa(){return unwrap(await client.auth.mfa.enroll({factorType:'totp',friendlyName:'runtut '+new Date().toISOString().slice(0,19)}));}
+export async function verifyMfa(factorId,code){if(!/^\d{6}$/.test(String(code||'').trim()))throw Error('Masukkan 6 digit kode autentikator.');return unwrap(await client.auth.mfa.challengeAndVerify({factorId,code:String(code).trim()}));}
