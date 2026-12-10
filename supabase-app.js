@@ -330,7 +330,7 @@ installTableSorting({scope:()=>state.workspace?.data,context:()=>page,customSort
 }});
 function applyAccess(){document.body.dataset.access=state.workspace&&!canAdmin()?'staff':'admin';if(!state.workspace||canAdmin())return;document.querySelectorAll('form[data-form]').forEach(f=>{if(['team-pic-request','team-pic-transition','growth-ucc-partner','growth-ucc-mou','growth-ucc-patient','growth-ucc-claim-new','growth-ucc-claim-confirm'].includes(f.dataset.form))return;for(const el of f.querySelectorAll('input,select,textarea,button[type="submit"],button.primary'))el.disabled=true;});}
 function show(title,body){
- modal.classList.remove('lead-dialog');
+ modal.classList.remove('lead-dialog','account-dialog');
  modal.innerHTML='<div class="modalhead"><h2 id="modal-title">'+esc(title)+'</h2><button type="button" class="iconbtn" aria-label="Tutup" data-action="close">'+icon('close')+'</button></div>'+body+'<p id="cloudError" role="alert"></p>';
  if(!modal.open) modal.showModal();applyAccess();
 }
@@ -384,29 +384,32 @@ const accountName=()=>currentUser?.user_metadata?.full_name||currentUser?.email|
 const accountRole=()=>({owner:'Pemilik organisasi',manager:'Manager',director:'Direktur',staff:'Staf'})[state.workspace?.role]||'Anggota';
 const gate=document.querySelector('#account');
 const shell=document.querySelector('.shell');
+function textAction(title,action,cls=''){return '<button type="button" class="auth-text '+cls+'" data-account="'+action+'">'+title+'</button>';}
+function accountIdentity(){const name=currentUser?.user_metadata?.full_name||'Akun saya';return '<div class="auth-identity"><span class="auth-avatar">'+initials(name==='Akun saya'?currentUser.email:name)+'</span><div><strong>'+esc(name)+'</strong><small>'+esc(currentUser.email)+'</small></div></div>';}
+function accountRow(title,action,graphic='arrow',subtitle=''){return '<button type="button" class="auth-menu-row" data-account="'+action+'">'+icon(graphic)+'<span><strong>'+esc(title)+'</strong>'+(subtitle?'<small>'+esc(subtitle)+'</small>':'')+'</span><span class="auth-chevron" aria-hidden="true">›</span></button>';}
 function accountView(mode){
   if(mode==='register'){mode='login';accountMessage='Akun staf didaftarkan oleh Administrator atau Manager RS.';}
-  authMode=mode;shell.hidden=true;gate.hidden=false;
+  authMode=mode;shell.hidden=true;gate.hidden=false;gate.dataset.mode=mode;
   const brand='<div class="auth-brand">'+'<img src="./runtut.svg" alt="">'+'<strong>runtut</strong></div>';
   const status='<p id="accountMessage" class="auth-message" role="status">'+esc(accountMessage)+'</p><p id="accountError" role="alert"></p>';
   if(mode==='mfa'){gate.innerHTML=brand+'<h1>Verifikasi autentikator</h1><form class="form" data-form="security-mfa">'+label('Kode autentikator',input('code','','text','required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"'))+status+'<button type="submit" class="btn primary">Verifikasi</button></form>'+button('Keluar dari akun','data-account="logout"');return;}
   if(mode==='loading'){gate.innerHTML=brand+'<h1>Memuat akun</h1><p role="status">Memeriksa sesi masuk…</p>';return;}
   if(mode==='workspaces'){
-    const entries=state.orgs.map(o=>button(o.name,'data-open-org="'+esc(o.id)+'"','brand')).join('');
-    gate.innerHTML=brand+'<h1>Organisasi saya</h1><p class="sub">'+esc(accountName())+'<br>'+esc(currentUser.email)+'</p>'+status+
-      (state.orgs.length?'<p>Pilih rumah sakit untuk membuka ruang kerja.</p>':'<p>Belum ada organisasi yang terhubung dengan akun ini. Untuk bergabung dengan RS yang sudah ada, berikan ID akun di bawah kepada pemilik organisasi.</p>')+
-      '<div class="auth-organizations">'+entries+'</div><div class="actions">'+(state.orgs.some(o=>o.role==='owner')?button('Buat organisasi RS','data-account="create"','plus',true):'')+button('Akses organisasi tim','data-account="join"')+'</div>'+
-      '<details><summary>ID akun untuk akses organisasi</summary><p><code class="auth-uid">'+esc(currentUser.uid)+'</code></p>'+button('Salin ID akun','data-account="copy-uid"')+'<p class="sub">Mendaftar akun belum memberikan akses ke data RS. Pemilik organisasi menentukan aksesnya.</p></details>'+button('Keamanan akun','data-account="security"')+button('Keluar dari akun','data-account="logout"');return;
+    const entries=state.orgs.map(o=>'<button type="button" class="auth-workspace" data-open-org="'+esc(o.id)+'"><span class="auth-orgmark">'+initials(o.name)+'</span><span><strong>'+esc(o.name)+'</strong><small>'+esc(({owner:'Pemilik',manager:'Manager',director:'Direktur',staff:'Staf'})[o.role]||'Anggota')+'</small></span><span class="auth-round-arrow">'+icon('arrow')+'</span></button>').join('');
+    gate.innerHTML=brand+'<h1>Ruang kerja.</h1>'+accountIdentity()+status+
+      '<div class="auth-organizations">'+(entries||'<p class="sub">Belum ada ruang kerja. Minta admin menambahkan akses Anda.</p>')+'</div>'+accountRow('Tambah ruang kerja','spaces','plus')+
+      '<footer class="auth-footer">'+textAction('Bantuan','help')+textAction('Keluar','logout','auth-danger')+'</footer>';return;
   }
   if(mode==='recovery'||mode==='setup'){
     gate.innerHTML=brand+'<h1>'+(mode==='setup'?'Buat password pribadi':'Buat kata sandi baru')+'</h1><p class="sub">'+esc(currentUser?.email||'')+'</p><form class="form" data-form="'+(mode==='setup'?'setup-password':'recovery')+'">'+label('Kata sandi baru',input('password','','password','required minlength="12" autocomplete="new-password"'))+label('Ulangi kata sandi baru',input('confirmPassword','','password','required minlength="12" autocomplete="new-password"'))+status+'<button type="submit" class="btn primary">Simpan kata sandi baru</button></form><p class="sub">Minimal 12 karakter. Setelah berhasil, masuk kembali menggunakan kata sandi baru.</p>';return;
   }
-  const isRegister=mode==='register',isReset=mode==='password',isResend=mode==='resend',title=isRegister?'Buat akun staf':isReset?'Lupa kata sandi':isResend?'Verifikasi email':'Masuk ke runtut';
-  const intro=isRegister?'Gunakan email pribadi atau email kerja yang dapat Anda akses. Akun dapat ditautkan ke organisasi oleh pemilik RS.':isReset?'Kami akan mengirim tautan untuk membuat kata sandi baru.':isResend?'Kirim ulang tautan verifikasi, lalu buka tautannya pada browser yang sama.':'Akun staf didaftarkan oleh Administrator atau Manager rumah sakit.';
-  const fields=(isRegister?label('Nama lengkap',input('name','','text','required maxlength="100" autocomplete="name"')):'')+label('Email',input('email',accountEmail||currentUser?.email||'','email','required autocomplete="email" inputmode="email"'))+
-    (isReset||isResend?'':label('Kata sandi',input('password','','password','required '+(isRegister?'minlength="12" ':'')+'autocomplete="'+(isRegister?'new-password':'current-password')+'"')))+
-    (isRegister?label('Ulangi kata sandi',input('confirmPassword','','password','required minlength="12" autocomplete="new-password"'))+'<p class="sub">Minimal 12 karakter.</p>':'');
-  gate.innerHTML=brand+'<h1>'+title+'</h1><p class="sub">'+intro+'</p><form class="form" data-form="'+mode+'">'+fields+status+'<button type="submit" class="btn primary">'+(isReset?'Kirim tautan pemulihan':isResend?'Kirim ulang verifikasi':isRegister?'Daftar akun':'Masuk')+'</button></form><div class="actions">'+(mode==='login'?button('Lupa kata sandi','data-account="password"'):button('Kembali ke login','data-account="login"'))+'</div><p class="auth-demo-link"><a href="./demo.html">Jelajahi demo runtut</a></p>';
+  const isReset=mode==='password',isResend=mode==='resend';
+  const title=isReset?'Lupa kata<br>sandi?':isResend?'Verifikasi email':'Selamat<br>datang.';
+  const intro=isReset?'Kami kirim tautan reset ke email Anda.':isResend?'Kirim ulang tautan verifikasi email Anda.':'Masuk ke ruang kerja Anda.';
+  const fields=label('Email',input('email',accountEmail||currentUser?.email||'','email','required autocomplete="email" inputmode="email"'))+
+    (isReset||isResend?'': '<label>Kata sandi<span class="auth-password">'+input('password','','password','required autocomplete="current-password" id="login-password"')+'<button type="button" class="auth-eye" data-account="toggle-password" aria-label="Tampilkan kata sandi" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>');
+  gate.innerHTML=brand+(isReset||isResend?textAction('Kembali','login','auth-back'):'')+'<h1>'+title+'</h1><p class="auth-intro">'+intro+'</p><form class="form" data-form="'+mode+'">'+fields+(mode==='login'?'<div class="auth-forgot">'+textAction('Lupa kata sandi?','password')+'</div>':'')+status+'<button type="submit" class="btn primary auth-submit"><span>'+(isReset?'Kirim tautan':isResend?'Kirim ulang':'Masuk')+'</span>'+icon('arrow')+'</button></form>'+(mode==='login'?'<p class="auth-access">Belum punya akses? '+textAction('Hubungi admin','help')+'</p><footer class="auth-footer"><a href="./demo.html">Lihat demo '+icon('arrow')+'</a></footer>':'<p class="auth-hint">Periksa juga folder spam.</p>');
+
 }
 function cloudError(error){const message=authErrorMessage(error),target=modal.open?modal.querySelector('#cloudError'):gate.querySelector('#accountError');if(target&&(!gate.hidden||modal.open)){target.textContent=message;return;}if(shell.hidden){gate.innerHTML='<h1>runtut</h1><p role="alert">'+esc(message)+'</p>'+button('Coba lagi','data-account="retry"')+button('Kembali ke login','data-account="login"');}else toast(message);}
 function clearWorkspace(){visuals.release?.();invalidateProjections();document.body.dataset.access='';state={org:null,orgs:[],workspace:null};modal.close();for(const id of ['sidebar','topbar','content'])document.getElementById(id).replaceChildren();}
@@ -458,6 +461,12 @@ const idleGuard=createIdleGuard({active:()=>!!currentUser,busy:()=>working,expir
 installIdleGuard(idleGuard);
 modal.addEventListener('close',()=>{if(!modal.open){modal.replaceChildren();securityFactorId='';}});
 function accountAction(action){
+  if(action==='toggle-password'){const field=gate.querySelector('#login-password'),control=gate.querySelector('.auth-eye');if(field){const visible=field.type==='password';field.type=visible?'text':'password';control.setAttribute('aria-pressed',String(visible));control.setAttribute('aria-label',visible?'Sembunyikan kata sandi':'Tampilkan kata sandi');}return;}
+  if(action==='help'){show('Bantuan akses','<p>Akun staf dibuat oleh admin atau manager rumah sakit. Hubungi admin untuk meminta akses.</p>'+(currentUser?accountRow('Detail akun','details','content')+accountRow('Keamanan akun','security','settings'):''));return;}
+  if(action==='spaces'){show('Tambah ruang kerja',(state.orgs.some(o=>o.role==='owner')?accountRow('Buat ruang kerja','create','plus'):'')+accountRow('Gabung ruang kerja','join','people')+accountRow('Detail akun','details','content'));return;}
+  if(action==='details'){show('Detail akun','<dl class="auth-details"><dt>ID akun</dt><dd><code class="auth-uid">'+esc(currentUser.uid)+'</code></dd>'+(state.workspace?'<dt>ID ruang kerja</dt><dd><code class="auth-uid">'+esc(state.workspace.id)+'</code></dd>':'')+'</dl>'+button('Salin ID akun','data-account="copy-uid"'));return;}
+  if(action==='profile'){const linked=team.staff().find(p=>p.userId===currentUser.uid&&!p.synthetic);show('Profil marketing','<p>'+esc(linked?.name||'Profil belum terhubung. Minta manager menautkan akun Anda ke profil marketing.')+'</p>'+(['owner','manager','director'].includes(state.workspace?.role)&&allowed(mod('workspace-team'))?accountRow('Kelola profil marketing','link-pic','people'):''));return;}
+  if(action==='staff'){if(!canAdmin())return;modal.close();goto('accounts');return;}
   if(action==='logout')return logout();
   if(action==='security')return securitySettings().catch(cloudError);
   if(action==='setup-mfa')return setupMfa().catch(cloudError);
@@ -478,8 +487,10 @@ function accountAction(action){
 }
 function workspaceSettings(){
   const org=state.workspace,linkedPic=team.staff().find(p=>p.userId===currentUser.uid&&!p.synthetic);
-  show('Akun & Organisasi','<h3>'+esc(accountName())+'</h3><p>'+esc(currentUser.email)+'<br>Peran: '+esc(accountRole())+'</p><p>Profil PIC: <strong>'+esc(linkedPic?.name||'Belum ditautkan')+'</strong></p><p class="sub">ID akun <code class="auth-uid">'+esc(currentUser.uid)+'</code></p><div class="actions">'+button('Salin ID akun','data-account="copy-uid"')+(['owner','manager','director'].includes(org.role)&&allowed(mod('workspace-team'))?button('Kelola penautan PIC','data-account="link-pic"'):'')+'</div><p class="sub">Penautan PIC memakai ID akun. Nama yang sama tidak otomatis memberi akses atau memindahkan kontribusi.</p><hr><p><strong>'+esc(org.name)+'</strong></p><p class="sub">ID organisasi <code>'+esc(org.id)+'</code></p><div class="actions">'+button('Pindah organisasi','data-account="choose"')+button('Keamanan akun','data-account="security"')+button('Keluar dari akun','data-account="logout"')+'</div>'+(canAdmin()?'<div class="actions">'+button('Kelola akun staf','data-nav="accounts"')+'</div>':'') );
+  show('Akun',accountIdentity()+'<span class="auth-role">'+esc(({owner:'Pemilik',manager:'Manager',director:'Direktur',staff:'Staf'})[org.role]||'Anggota')+'</span><p class="auth-section-label">RUANG KERJA</p><div class="auth-current-org"><span class="auth-orgmark">'+initials(org.name)+'</span><strong>'+esc(org.name)+'</strong>'+textAction('Ganti','choose')+'</div><div class="auth-menu">'+accountRow('Profil marketing','profile','people',linkedPic?.name||'Belum terhubung')+accountRow('Keamanan akun','security','settings','Autentikator & sesi')+(canAdmin()?accountRow('Kelola staf','staff','people'):'')+accountRow('Detail akun','details','content')+'</div><footer class="auth-footer">'+textAction('Keluar','logout','auth-danger')+'</footer>');
+  modal.classList.add('account-dialog');
 }
+
 async function handleAccount(form,values){
   const kind=form.dataset.form;
   if(kind==='security-mfa'){if(!securityFactorId)throw Error('Buka ulang pengaturan autentikator.');await verifyMfa(securityFactorId,values.code);securityFactorId='';modal.close();await refreshAccount(currentUser);return;}
@@ -495,7 +506,7 @@ async function handleAccount(form,values){
     if(kind==='password'||kind==='resend'){
       if(Date.now()<emailReadyAt)throw Error('Tunggu '+Math.ceil((emailReadyAt-Date.now())/1000)+' detik sebelum meminta email lagi.');
       if(kind==='password')await resetPassword(v.email);else await resendConfirmation(v.email);
-      emailReadyAt=Date.now()+60000;accountMessage=kind==='password'?'Jika email terdaftar, tautan pemulihan akan dikirim. Periksa inbox dan spam, lalu buka tautannya di browser ini.':'Jika akun memerlukan verifikasi, tautan akan dikirim ke email tersebut. Periksa inbox dan spam.';accountView(kind);
+      emailReadyAt=Date.now()+60000;accountMessage=kind==='password'?'Periksa email Anda. Jika email terdaftar, tautan reset akan dikirim.':'Jika diperlukan, tautan verifikasi akan dikirim ke email Anda.';accountView(kind);
     }
     return;
   }
