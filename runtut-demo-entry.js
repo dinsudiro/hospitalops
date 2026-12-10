@@ -1,3 +1,4 @@
+import {memoizeBounded} from './runtut-performance.js?v=20261209-smooth1';
 import {installRuntutUI} from './runtut-ui.js?v=20261210-patients1';
 import {installTableSorting} from './hospitalops-table-sort.js?v=20261209-smooth1';
 
@@ -5,15 +6,15 @@ import {createDispositions} from './hospitalops-dispositions.js?v=20261209-smoot
 
 import {restoreDemoPatients,saveDemoPatients} from './hospitalops-demo-patient-store.js?v=20261209-smooth1';
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261209-smooth1';
-import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261209-smooth1';
-import {createGrowth} from './runtut-growth.js?v=20261210-security1';
-import {createDirectory} from './hospitalops-directory.js?v=20261209-smooth1';
+import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261211-design1';
+import {createGrowth} from './runtut-growth.js?v=20261211-design1';
+import {createDirectory} from './hospitalops-directory.js?v=20261211-design1';
 import {createWorkspace} from './hospitalops-workspace.js?v=20261209-smooth1';
 import {createTeam} from './hospitalops-team.js?v=20261209-smooth1';
-import {createTargets} from './hospitalops-targets.js?v=20261209-smooth1';
-import {createVisuals} from './hospitalops-visuals.js?v=20261209-smooth1';
-import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261209-smooth1';
-import {createAnalysisScope} from './hospitalops-analysis-scope.js?v=20261209-smooth1';
+import {createTargets} from './hospitalops-targets.js?v=20261211-design1';
+import {createVisuals} from './hospitalops-visuals.js?v=20261211-design1';
+import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261211-design1';
+import {createAnalysisScope} from './hospitalops-analysis-scope.js?v=20261211-design1';
 import {createPatients} from './hospitalops-patients.js?v=20261210-patients1';
 import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
@@ -78,19 +79,21 @@ const percent=(a,b)=>b?(a/b*100).toLocaleString('id-ID',{maximumFractionDigits:1
 const fmt=d=>d?new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z')):'–';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=(s)=>s.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
-function save(){if(cohortOrg)return;try{localStorage.setItem(key,JSON.stringify(state,(key,value)=>['patient-buckets','patient-imports',...patientExtraModules].includes(key)?[]:value))}catch{toast('Penyimpanan lokal tidak tersedia di browser ini.')}}
+let demoProjectionRevision={};
+function save(){demoProjectionRevision={};if(cohortOrg)return;try{localStorage.setItem(key,JSON.stringify(state,(key,value)=>['patient-buckets','patient-imports',...patientExtraModules].includes(key)?[]:value))}catch{toast('Penyimpanan lokal tidak tersedia di browser ini.')}}
 function toast(msg){const box=document.querySelector('#toast');box.hidden=false;box.textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.hidden=true,3200)}
 function button(label,action,ic='',primary=false){return '<button type="button" class="btn '+(primary?'primary':'')+'" '+action+'>'+ (ic?icon(ic):'')+esc(label)+'</button>'}
 function pill(s){return '<span class="pill '+(['Proposal','Negosiasi','Diproses'].includes(s)?'warn':['Terjadwal','Prospek','Kualifikasi'].includes(s)?'neutral':'')+'">'+esc(s)+'</span>'}
 function goto(id){if(!allowed(mod(id)))return;page=id;query='';statusFilter='';patientFilters={};document.querySelector('#sidebar').classList.remove('open');render();window.scrollTo(0,0)}
 function nav(id){return 'data-nav="'+id+'"'}
 function render(){
+ document.body.dataset.page=page;
   const visible=[...allModules(),...data().custom].filter(allowed);
   const groups=[...new Set(visible.map(m=>m[3]))];
   document.querySelector('#sidebar').innerHTML='<div class="brand"><span class="logo"><img src="./runtut.svg" alt=""></span><div>runtut</div><button type="button" class="nav-toggle" data-action="sidebar-collapse" aria-label="Ciutkan atau perluas navigasi" title="Ciutkan atau perluas navigasi">'+icon('menu')+'</button></div><button class="org" data-action="org"><span class="orgmark">'+initials(org().name)+'</span><span>'+esc(org().name)+'<small>Organisasi demo</small></span>'+icon('chev')+'</button><nav>'+groups.map(g=>'<details class="nav-group" '+(visible.some(m=>m[3]===g&&m[0]===page)||g==='Ruang kerja'?'open':'')+'><summary>'+esc(g)+'</summary>'+visible.filter(m=>m[3]===g).map(m=>'<button title="'+esc(m[1])+'" aria-label="'+esc(m[1])+'" class="navbtn '+(page===m[0]?'active':'')+'" '+nav(m[0])+(page===m[0]?' aria-current="page"':'')+'>'+icon(m[2])+'<span class="nav-text">'+esc(m[1])+'</span></button>').join('')+'</details>').join('')+'</nav><footer><div class="person"><span class="avatar" aria-hidden="true">'+initials(previewRole)+'</span><span>'+esc(previewRole)+'<small>Peran preview</small></span></div></footer>';
   document.querySelector('#topbar').innerHTML='<button class="iconbtn mobile" data-action="menu" aria-label="Buka menu">'+icon('menu')+'</button><div class="bread"><span>'+esc(org().name)+'</span><span>/</span><strong>'+esc(mod(page)[1])+'</strong></div><div class="tools"><a class="btn" href="./index.html">Masuk akun RS</a><span class="badge"><i class="dot"></i> '+(cohortOrg?'Cohort · sesi privat':'Demo · data simulasi')+'</span><button class="iconbtn" data-action="notifications" aria-label="Pengaturan notifikasi">'+icon('bell')+'</button></div>';
   const content=document.querySelector('#content');
-  const views={'analysis-scope':analysisScope.view,ucc:growth.uccView,'b2b-insights':growth.rfmView,overview,'my-workspace':workspace.view,'workspace-team':team.view,patients:patientData.view,directory:()=>directory.view()+patientFields.sourcesPanel(),'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,'cohort-services':cohortServices,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
+  const views={'analysis-scope':analysisScope.view,ucc:growth.uccView,'b2b-insights':growth.rfmView,overview,'my-workspace':workspace.view,'workspace-team':team.view,patients:patientData.view,directory:directory.view,'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,'cohort-services':cohortServices,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
   content.innerHTML=(['overview','my-workspace','workspace-team','targets','partners','visuals','b2b-insights','ucc','analysis','report'].includes(page)?analysisScope.banner(page==='visuals'&&visuals.includesExcluded()):'')+(views[page]||recordView)();
 }
 function heading(title,sub,actions='',tag=''){return '<div class="heading"><div>'+(tag?'<div class="eyebrow">'+esc(tag)+'</div>':'')+'<h1>'+esc(title)+'</h1><p class="sub">'+esc(sub)+'</p></div><div class="actions">'+actions+'</div></div>'}
@@ -334,20 +337,22 @@ function settings(){
 }
 const modal=document.querySelector('#modal');
 const labTariffs=createLabTariffs({records,data,heading,panel,button,table,esc,label,input,select,show,form,money,unique,page:()=>page,examOptions:()=>patientFields.labField().options});
-const directory=createDirectory({pendingEntries:()=>growth.referenceCandidates(),filterPanel:()=>growth.filterPanel(),matches:name=>growth.matches(name),badge:name=>growth.badge(name),records,data,heading,panel,button,table,esc,label,input,show,form,
+const directory=createDirectory({render,sourcesPanel:()=>patientFields.sourcesPanel(),pendingEntries:()=>growth.referenceCandidates(),filterPanel:()=>growth.filterPanel(),matches:name=>growth.matches(name),badge:name=>growth.badge(name),records,data,heading,panel,button,table,esc,label,input,show,form,
  wide:()=>modal.classList.add('lead-dialog'),labPanel:labTariffs.referencePanel,enrichLab:rows=>patientFields.enrichLab(labTariffs.enrich(rows))});
 function patientFieldsDisplay(v){return v===null||v===undefined?'—':Array.isArray(v)?v.join('; '):typeof v==='boolean'?v?'Ya':'Tidak':String(v)}
 const analysisScope=createAnalysisScope({records,data,rows:()=>directory.patients(patientData.all()),references:directory.entries,heading,panel,button,esc,show,form,money,unique,isManager:()=>true,actor:()=>previewRole});
 const analysisRows=()=>patientFields.hydrate(analysisScope.filter(directory.patients(patientData.all())));
 const patientData=createPatients({analysisFilter:analysisScope.filter,records,data,heading,panel,button,table,esc,show,form,fmt,money,options,unique,enrich:directory.patients,previewEnrich:labTariffs.enrich,customFields:()=>patientFields.fields(),readCustom:(r,f)=>f?patientFields.valueFor(r,f):null,formatCustom:patientFieldsDisplay,writeCustomBatch:items=>patientFields.putBatch(items),putReferences:directory.put,references:directory.entries,detail:row=>patientFields.detail(row),actor:()=>previewRole,
   demo:true,persistentDemo:true,wide:()=>modal.classList.add('lead-dialog')});
-const patientFields=createPatientFields({analysisFilter:analysisScope.filter,contributionAction:row=>team.patientAction(row)+growth.patientCard(row),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,fmt,unique,rows:()=>directory.patients(patientData.all()),labAutomatic:row=>labTariffs.enrich([row])[0][14],labExplain:labTariffs.explain,goto,close:()=>modal.close(),actor:()=>previewRole,wide:()=>modal.classList.add('lead-dialog')});
+const patientFields=createPatientFields({drawer:()=>{modal.classList.remove('lead-dialog');modal.classList.add('ds-drawer');},analysisFilter:analysisScope.filter,contributionAction:row=>team.patientAction(row)+growth.patientCard(row),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,fmt,unique,rows:()=>directory.patients(patientData.all()),labAutomatic:row=>labTariffs.enrich([row])[0][14],labExplain:labTariffs.explain,goto,close:()=>modal.close(),actor:()=>previewRole,wide:()=>modal.classList.add('lead-dialog')});
 const team=createTeam({analysisFilter:analysisScope.filter,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,goto,toast,scope:patientScope,actor:()=>previewRole,isManager:()=>true,currentUser:()=>null,demo:true,page:()=>page,patientDetail:row=>row&&patientFields.detail(row),wide:()=>modal.classList.add('lead-dialog')});
 const growth=createGrowth({demo:true,heading,records,data,esc,button,panel,table,label,input,select,form,show,money,team,rows:()=>patientFields.hydrate(directory.patients(patientData.all())),patient:row=>patientFields.detail(row),isManager:()=>true,actor:()=>previewRole,analysisFilter:analysisScope.filter,currentPic:()=>team.currentPic(),render,toast,wide:()=>modal.classList.add('lead-dialog')});
 const workspace=createWorkspace({ucc:scope=>growth.uccView(scope),team,records,rows:analysisRows,scope:patientScope,org:()=>org().name,demo:true,esc,button,panel,table,money,heading,render,today:()=>fixedDate,stage:r=>b2b.stage(r),patient:r=>patientFields.detail(r),partner:id=>partnerPatients.detailByKey(id),pipeline:id=>b2b.detailById(id),agreement:id=>{operations.click({ops:'detail',opsId:id});modal.classList.add('lead-dialog')},record:(module,id)=>edit(module,id)});
 
 const targets=createTargets({rows:analysisRows,customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,patientDetail:row=>row&&patientFields.detail(row),scope:patientScope,actor:()=>previewRole,wide:()=>modal.classList.add('lead-dialog')});
-const visuals=createVisuals({scopeRows:analysisScope.filter,render,patientDetail:row=>row&&patientFields.detail(row),rows:()=>growth.analyticsRows(patientFields.hydrate(directory.patients(patientData.all()))),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,money,unique,
+const demoVisualRows=memoizeBounded((rows,revision,fields)=>patientFields.hydrate(directory.patients(rows)),1);
+const demoVisualSegments=memoizeBounded((rows,revision)=>growth.analyticsRows(rows),1);
+const visuals=createVisuals({isActive:()=>page==='visuals',enrichSegments:rows=>demoVisualSegments(rows,demoProjectionRevision),scopeRows:analysisScope.filter,render,patientDetail:row=>row&&patientFields.detail(row),rows:()=>demoVisualRows(patientData.all(),demoProjectionRevision,JSON.stringify(patientFields.allFields())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,money,unique,
  wide:()=>modal.classList.add('lead-dialog')});
 const partnerPatients=createPartnerPatients({filterPanel:()=>growth.filterPanel(),matches:name=>growth.matches(name),badge:name=>growth.badge(name),marketingAccounts:team.staff,rows:()=>analysisScope.filter(directory.patients(patientData.all())),profiles:()=>records('partners'),data,
  heading,panel,button,table,esc,fmt,money,options,show,label,input,select,form,
@@ -365,7 +370,7 @@ const operations=createOperations({documentScope,patientPayers,wide:()=>modal.cl
   modules:()=>['leads','promo','social','pipeline',...planIds.filter(id=>!['promo','social'].includes(id)),...data().custom.map(m=>m[0])]
 });
 function show(title,body){
- modal.classList.remove('lead-dialog');
+ modal.classList.remove('lead-dialog','ds-drawer');
  modal.innerHTML='<div class="modalhead"><h2 id="modal-title">'+esc(title)+'</h2><button type="button" class="iconbtn" aria-label="Tutup" data-action="close">'+icon('close')+'</button></div>'+body+'<p id="cloudError" role="alert"></p>';
  if(!modal.open) modal.showModal();
 }
@@ -474,6 +479,7 @@ document.addEventListener('input',e=>{
  if(['ops-pks','disposition-save'].includes(e.target.form?.dataset.form)&&e.target.id!=='source-document')e.target.dataset.edited='true';
  if(e.target.id==='disposition-search'){dispositions.change(e.target);return}
  if(partnerPatients.change(e.target))return;
+ if(e.target.id==='field-search'){patientFields.change(e.target);return;}
  if(e.target.id==='directory-query'){directory.change(e.target);return}
  if(growth.change(e.target)||workspace.change(e.target)||team.change(e.target)||targets.change(e.target)||visuals.change(e.target))return;
  if(e.target.id==='patients-query'){patientData.change(e.target);return}
@@ -611,6 +617,7 @@ document.addEventListener('submit',async e=>{
 });
 installTableSorting({scope:data,context:()=>page,customSort:(table,column,descending)=>{
  if(table.closest('#patients-results')){patientData.sort(column,descending);return true}
+ if(table.closest('.ds-rfm-table')){growth.sortRfm(column,descending);return true;}
  if(table.closest('#directory-results')){directory.sort(column,descending);return true}
  if(table.closest('#partner-detail-results')){partnerPatients.sortDetail(column,descending);return true}
  return false;

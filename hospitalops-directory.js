@@ -1,3 +1,4 @@
+import {disclosure,pairedViews,actionMenu} from './runtut-design.js?v=20261211-design1';
 import {enrichPatientSources,parsePatientReferences,matchKey} from './hospitalops-patient-model.js?v=20261209-smooth1';
 import {compareSortValues} from './hospitalops-table-sort.js?v=20261209-smooth1';
 import {norm,readDocument} from './hospitalops-import.js';
@@ -54,7 +55,7 @@ export function directoryRecords(rows){
 export function createDirectory(ui){
  const {data,records,heading,panel,button,table,esc,label,input,show,form}=ui;
  const entries=()=>records('ref-directory').flatMap(b=>b.rows||[]);
- let pending=null,scope=null,query='',page=1,request=0,sortColumn=0,sortDescending=false;
+ let pending=null,scope=null,query='',page=1,request=0,sortColumn=0,sortDescending=false,activeTab='payers';
  const action=(name,act,key='',primary=false)=>button(name,'data-directory="'+act+'" data-directory-key="'+esc(key)+'"',primary?'plus':'',primary);
  function put(rows){
   const existing=new Map(records('ref-directory').map(b=>[b.id,b]));
@@ -67,21 +68,17 @@ export function createDirectory(ui){
   for(const [id,values] of touched)existing.set(id,{id,rows:[...values.values()]});
   data().records['ref-directory']=[...existing.values()];
  }
+ function tabBar(){return '<nav class="ds-tabs" aria-label="Rubrik direktori">'+[['payers','Penjamin'],['sources','Sumber layanan'],['labs','Tarif lab']].map(([id,name])=>'<button type="button" data-directory="tab" data-directory-key="'+id+'" aria-current="'+(activeTab===id?'page':'false')+'">'+name+'</button>').join('')+'</nav>';}
  function view(){
-  if(scope!==data()){scope=data();query='';page=1;pending=null;sortColumn=0;sortDescending=false}
-  return heading('Ref Direktori','Referensi nama penjamin dan Tipe Penjamin untuk Data Pasien.',button('Tarif Lab B2B','data-nav="lab-tariffs"')+action('Upload Ref','upload')+action('Tambah referensi','new','',true))+
-   (ui.labPanel?.()||'')+panel('Direktori penjamin','Perubahan tipe langsung digunakan oleh tabel dan visualisasi pasien.',
-    '<div class="filters"><input id="directory-query" aria-label="Cari referensi" type="search" placeholder="Cari penjamin atau tipe…" value="'+esc(query)+'"></div>'+
-    (ui.filterPanel?.()||'')+'<div id="directory-results">'+results()+'</div>');
+  if(scope!==data()){scope=data();query='';page=1;pending=null;sortColumn=0;sortDescending=false;}
+  const all=[...entries(),...(ui.pendingEntries?.()||[])],unmapped=all.filter(e=>e.unmapped||!e.type||/belum terpetakan|perlu diperiksa/i.test(e.type)).length;
+  const summary='<div class="ds-metrics">'+[['Referensi',all.length],['Terpetakan',all.length-unmapped],['Belum terpetakan',unmapped]].map(([t,v])=>'<article><span>'+t+'</span><strong>'+v.toLocaleString('id-ID')+'</strong></article>').join('')+'</div>';
+  return '<div class="ds-page ds-directory">'+heading('Ref Direktori','',action('Impor','upload')+action('Referensi','new','',true))+tabBar()+(activeTab==='labs'?(ui.labPanel?.()||''):activeTab==='sources'?(ui.sourcesPanel?.()||''):summary+'<section class="ds-surface"><div class="ds-toolbar"><input id="directory-query" aria-label="Cari referensi" type="search" placeholder="Cari penjamin atau mitra" value="'+esc(query)+'">'+disclosure('Filter',ui.filterPanel?.()||'','ds-filter')+'</div><div id="directory-results">'+results()+'</div></section>')+'</div>';
  }
  function results(){
-  const list=[...entries(),...(ui.pendingEntries?.()||[])].filter(e=>(ui.matches?.(e.name)??true)&&payerKey(e.name+' '+e.type).includes(payerKey(query))).sort((a,b)=>compareSortValues(sortColumn===1?a.type:a.name,sortColumn===1?b.type:b.name,sortDescending)||a.name.localeCompare(b.name));
-  const pages=Math.max(1,Math.ceil(list.length/50));page=Math.min(page,pages);
-  return '<p class="sub">'+list.length+' referensi</p>'+table(['Penjamin / Nama Mitra','Tipe Penjamin','Aksi'],list.slice((page-1)*50,page*50).map(e=>
-   '<tr><td>'+esc(e.name)+' '+(ui.badge?.(e.name)||'')+'</td><td>'+esc(e.type)+'</td><td>'+(e.unmapped?action('Petakan','new',e.name):action('Ubah','edit',payerKey(e.name)))+'</td></tr>').join('')||
-   '<tr><td colspan="3">Belum ada referensi. Unggah sheet Ref atau tambah referensi.</td></tr>')+
-   '<div class="actions">'+button('Sebelumnya','data-directory="previous" '+(page===1?'disabled':''))+'<span>Halaman '+page+' / '+pages+'</span>'+
-   button('Berikutnya','data-directory="next" '+(page===pages?'disabled':''))+'</div>';
+  const list=[...entries(),...(ui.pendingEntries?.()||[])].filter(e=>(ui.matches?.(e.name)??true)&&payerKey(e.name+' '+e.type).includes(payerKey(query))).sort((a,b)=>compareSortValues(sortColumn===1?a.type:sortColumn===2?!!a.unmapped:a.name,sortColumn===1?b.type:sortColumn===2?!!b.unmapped:b.name,sortDescending)||a.name.localeCompare(b.name));
+  const pages=Math.max(1,Math.ceil(list.length/50));page=Math.min(page,pages);const visible=list.slice((page-1)*50,page*50),edit=e=>e.unmapped?action('Petakan','new',e.name):action('Ubah','edit',payerKey(e.name)),status=e=>e.unmapped||!e.type||/belum terpetakan|perlu diperiksa/i.test(e.type)?'Belum terpetakan':'Terpetakan';
+  return '<p class="ds-count">'+list.length.toLocaleString('id-ID')+' referensi</p>'+pairedViews(table(['Penjamin / mitra','Tipe','Pemetaan','Aksi'],visible.map(e=>'<tr><td>'+esc(e.name)+'</td><td>'+esc(e.type||'—')+'</td><td><span class="ds-badge '+(status(e)==='Terpetakan'?'champion':'attention')+'">'+status(e)+'</span></td><td>'+actionMenu(edit(e),'Aksi '+e.name)+'</td></tr>').join('')||'<tr><td colspan="4">Belum ada referensi yang sesuai.</td></tr>'),'<div class="ds-list">'+visible.map(e=>'<article><div><strong>'+esc(e.name)+'</strong><small>'+esc(e.type||'Tipe belum ditentukan')+'</small><span class="ds-badge '+(status(e)==='Terpetakan'?'champion':'attention')+'">'+status(e)+'</span></div>'+edit(e)+'</article>').join('')+'</div>')+'<div class="ds-pagination">'+button('Sebelumnya','data-directory="previous" '+(page===1?'disabled':''))+'<span>'+page+' / '+pages+'</span>'+button('Berikutnya','data-directory="next" '+(page===pages?'disabled':''))+'</div>';
  }
  function editor(entry,prefill=''){
   const suggestions=[...new Set(entries().map(e=>e.type))].sort();
@@ -137,6 +134,7 @@ export function createDirectory(ui){
   return {page:'directory',message:'Referensi tersimpan. Tipe Penjamin pasien otomatis menyesuaikan.'};
  }
  return {view,change,mutate,entries,put,sort(column,descending){sortColumn=column;sortDescending=descending;page=1;document.getElementById('directory-results').innerHTML=results()},setType:(name,type)=>put([{name,type}]),patients:rows=>ui.enrichLab(enrichPatientSources(enrichPatients(rows,entries()),records('patient-source-directory'))),click(d){
+  if(d.directory==='tab'){activeTab=['payers','sources','labs'].includes(d.directoryKey)?d.directoryKey:'payers';ui.render?.();return;}
   if(d.directory==='new')return editor(null,d.directoryKey||'');
   if(d.directory==='upload')return upload();
   if(d.directory==='edit'){const entry=entries().find(e=>payerKey(e.name)===d.directoryKey);if(entry)editor(entry)}
