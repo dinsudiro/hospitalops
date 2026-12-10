@@ -7,3 +7,7 @@
 /* Keep shared mobile navigation legible when tools are present. */
 .topbar .bread{min-width:0;flex:1}.topbar .bread strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.topbar .tools{flex-shrink:0}
 @media(max-width:760px){.topbar{gap:10px}.topbar .bread{overflow:hidden}.topbar .tools>.badge{display:none}.topbar .tools>a.btn{font-size:12px;padding:8px;white-space:nowrap}.topbar .bread strong{display:block}.ds-page>.heading h1{font-size:24px}.ds-page>.heading>div:first-child{min-width:0}.ds-page>.heading .actions{flex-shrink:0}}
+
+/* Page popovers stay within the page layer, below the mobile navigation.
+   Native dialogs retain their browser top-layer behavior. */
+.shell > .main{isolation:isolate}
