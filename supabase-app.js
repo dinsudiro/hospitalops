@@ -1,4 +1,4 @@
-import {createIdleGuard,installIdleGuard,mfaRequired,safeQrSource} from './runtut-security.js?v=20261210-security1';
+import {idleMilliseconds,createIdleGuard,installIdleGuard,mfaRequired,safeQrSource} from './runtut-security.js?v=20261210-security1';
 import {memoizeBounded,delayedTask} from './runtut-performance.js?v=20261209-smooth1';
 import {installRuntutUI} from './runtut-ui.js?v=20261210-patients1';
 import {createAccountsUI} from './hospitalops-accounts.js?v=20261206-managed1';
@@ -478,13 +478,30 @@ function warmPatients(workspace){
  workspace.patientLoadError='';
  return loadOrganizationPatients(workspace,p=>{workspace.patientProgress='Memuat pasien '+p.loaded.toLocaleString('id-ID')+' / '+p.total.toLocaleString('id-ID')+'…';if(state.workspace===workspace&&patientPages.has(page)&&!workspace.patientsReady){const status=document.querySelector('#content [role=status] p');if(status)status.textContent=workspace.patientProgress;}}).then(()=>{if(state.workspace===workspace){invalidateProjections();render();}}).catch(error=>{if(state.workspace===workspace){workspace.patientLoadError=authErrorMessage(error);render();}});
 }
+const lastWorkspaceKey='hospitalops-last-workspace';
+function rememberWorkspace(){
+ const workspace=state.workspace;
+ if(!workspace||!currentUser)return;
+ try{sessionStorage.setItem(lastWorkspaceKey,JSON.stringify({uid:currentUser.uid,id:workspace.id,at:Date.now()}));}catch{}
+}
+function forgetWorkspace(){
+ try{sessionStorage.removeItem(lastWorkspaceKey);}catch{}
+}
+function recentWorkspace(user,organizations){
+ try{
+  const saved=JSON.parse(sessionStorage.getItem(lastWorkspaceKey)||'null');
+  const elapsed=Date.now()-saved?.at;
+  if(saved?.uid===user.uid&&elapsed>=0&&elapsed<idleMilliseconds&&organizations.some(org=>org.id===saved.id))return saved.id;
+ }catch{}
+ forgetWorkspace();
+}
 async function openOrganization(id){
   const user=currentUser;
   const loaded=await loadOrganization(id,user.uid,0,{deferPatients:true});
   if(currentUser!==user)return;
   modal.close();
   state.org=id;
-  state.workspace=loaded;invalidateProjections();
+  state.workspace=loaded;invalidateProjections();rememberWorkspace();
   gate.hidden=true;
   shell.hidden=false;
   if(canAdmin())reset();else goto('my-workspace');
@@ -502,7 +519,7 @@ async function refreshAccount(user){
   if(!user&&authMode==='recovery')accountMessage='Sesi pemulihan berakhir. Silakan masuk atau minta tautan baru.';
   accountView(user?'loading':'login');
   if(user?.app_metadata?.hospitalops_password_pending){accountView('setup');return;}
-  if(!user){if(startupAuthIssue){cloudError(startupAuthIssue);startupAuthIssue=null;}return;}
+  if(!user){forgetWorkspace();if(startupAuthIssue){cloudError(startupAuthIssue);startupAuthIssue=null;}return;}
   try{
     const assurance=await mfaStatus();
     if(currentUser!==user)return;
@@ -510,6 +527,11 @@ async function refreshAccount(user){
     const organizations=await listOrganizations(user.uid);
     if(currentUser!==user)return;
     state.orgs=organizations;
+    const recent=recentWorkspace(user,organizations);
+    if(recent){
+      try{await openOrganization(recent);return;}
+      catch(error){if(currentUser!==user)return;forgetWorkspace();accountMessage=authErrorMessage(error);}
+    }
     accountView('workspaces');
   }catch(error){if(currentUser===user)cloudError(error)}
 }
@@ -525,6 +547,9 @@ async function setupMfa(){
 }
 const idleGuard=createIdleGuard({active:()=>!!currentUser,busy:()=>working,expire:async()=>{clearWorkspace();accountMessage='Sesi dikunci setelah 30 menit tanpa aktivitas. Silakan masuk kembali.';try{await logout();}catch{currentUser=null;accountView('login');}}});
 installIdleGuard(idleGuard);
+for(const event of ['pointerdown','keydown','input','touchstart']){
+ document.addEventListener(event,e=>{if(e.isTrusted)rememberWorkspace();},{passive:true,capture:true});
+}
 modal.addEventListener('close',()=>{if(!modal.open){modal.replaceChildren();securityFactorId='';}});
 function accountAction(action){
   if(action==='toggle-password'){const field=gate.querySelector('#login-password'),control=gate.querySelector('.auth-eye');if(field){const visible=field.type==='password';field.type=visible?'text':'password';control.setAttribute('aria-pressed',String(visible));control.setAttribute('aria-label',visible?'Sembunyikan kata sandi':'Tampilkan kata sandi');}return;}
@@ -533,7 +558,7 @@ function accountAction(action){
   if(action==='details'){show('Detail akun','<dl class="auth-details"><dt>ID akun</dt><dd><code class="auth-uid">'+esc(currentUser.uid)+'</code></dd>'+(state.workspace?'<dt>ID ruang kerja</dt><dd><code class="auth-uid">'+esc(state.workspace.id)+'</code></dd>':'')+'</dl>'+button('Salin ID akun','data-account="copy-uid"'));return;}
   if(action==='profile'){const linked=team.staff().find(p=>p.userId===currentUser.uid&&!p.synthetic);show('Profil marketing','<p>'+esc(linked?.name||'Profil belum terhubung. Minta manager menautkan akun Anda ke profil marketing.')+'</p>'+(['owner','manager','director'].includes(state.workspace?.role)&&allowed(mod('workspace-team'))?accountRow('Kelola profil marketing','link-pic','people'):''));return;}
   if(action==='staff'){if(!canAdmin())return;modal.close();goto('accounts');return;}
-  if(action==='logout')return logout();
+  if(action==='logout'){forgetWorkspace();return logout();}
   if(action==='security')return securitySettings().catch(cloudError);
   if(action==='setup-mfa')return setupMfa().catch(cloudError);
   if(action==='copy-uid'){return navigator.clipboard.writeText(currentUser.uid).then(()=>toast('ID akun tersalin.'),()=>toast('Salin ID akun yang ditampilkan secara manual.'));}
@@ -602,7 +627,7 @@ document.addEventListener('click',async e=>{
   working=true;
   try{
    if(b.dataset.openOrg)await openOrganization(b.dataset.openOrg);
-   else if(b.dataset.account==='choose'){modal.close();state.workspace=null;accountView('workspaces')}
+   else if(b.dataset.account==='choose'){forgetWorkspace();modal.close();state.workspace=null;accountView('workspaces')}
    else await accountAction(b.dataset.account);
   }catch(error){cloudError(error)}
   finally{working=false}
