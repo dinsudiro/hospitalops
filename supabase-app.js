@@ -75,7 +75,7 @@ const initials=(s)=>s.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase(
 function toast(msg){const box=document.querySelector('#toast');box.hidden=false;box.textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.hidden=true,3200)}
 function button(label,action,ic='',primary=false){return '<button type="button" class="btn '+(primary?'primary':'')+'" '+action+'>'+ (ic?icon(ic):'')+esc(label)+'</button>'}
 function pill(s){return '<span class="pill '+(['Proposal','Negosiasi','Diproses'].includes(s)?'warn':['Terjadwal','Prospek','Kualifikasi'].includes(s)?'neutral':'')+'">'+esc(s)+'</span>'}
-function goto(id){if(!allowed(mod(id)))return;if(page==='visuals'&&id!=='visuals')visuals.release?.();page=id;query='';statusFilter='';patientFilters={};document.querySelector('#sidebar').classList.remove('open');render();if(patientPages.has(id)&&id!=='overview'&&!org().patientsReady&&!org().patientLoading)void warmPatients(org());window.scrollTo(0,0)}
+function goto(id){if(!allowed(mod(id)))return;if(page==='visuals'&&id!=='visuals')visuals.release?.();page=id;if(id==='overview'&&!overviewReady())void warmOverview(org());query='';statusFilter='';patientFilters={};document.querySelector('#sidebar').classList.remove('open');render();if(patientPages.has(id)&&id!=='overview'&&!org().patientsReady&&!org().patientLoading)void warmPatients(org());window.scrollTo(0,0)}
 function nav(id){return 'data-nav="'+esc(id)+'"'}
 let chromeKey='';
 function render(){
@@ -135,8 +135,8 @@ function chartPanel(){
  const care=chartType==='out'?'Rawat Jalan':'Rawat Inap';
  const tabs='<div class="chart-toggle">'+[['out','Rawat Jalan'],['in','Rawat Inap']].filter(([id])=>allowed(mod('patients'))).map(([k,l])=>'<button type="button" data-chart="'+k+'" class="'+(chartType===k?'on':'')+'" aria-pressed="'+(chartType===k)+'">'+l+'</button>').join('')+'</div>';
  if(!overviewReady()){
-  const message=org().patientLoadError||org().patientProgress||'Memuat ringkasan kunjungan…';
-  const retry=org().patientLoadError?button('Coba lagi','data-patient-retry="true"'):'';
+  const message=org().overviewError||'Memuat ringkasan kunjungan…';
+  const retry=org().overviewError?button('Coba lagi','data-overview-retry="true"'):'';
   return panel('Kunjungan Pasien',care,'<div role="status"><p>'+esc(message)+'</p>'+retry+'</div>',tabs);
  }
  const value=total(chartType);
@@ -439,6 +439,12 @@ function accountView(mode){
 function cloudError(error){const message=authErrorMessage(error),target=modal.open?modal.querySelector('#cloudError'):gate.querySelector('#accountError');if(target&&(!gate.hidden||modal.open)){target.textContent=message;return;}if(shell.hidden){gate.innerHTML='<h1>runtut</h1><p role="alert">'+esc(message)+'</p>'+button('Coba lagi','data-account="retry"')+button('Kembali ke login','data-account="login"');}else toast(message);}
 function clearWorkspace(){visuals.release?.();invalidateProjections();document.body.dataset.access='';state={org:null,orgs:[],workspace:null};modal.close();for(const id of ['sidebar','topbar','content'])document.getElementById(id).replaceChildren();}
 const patientPages=new Set(['overview','patients','my-workspace','workspace-team','targets','visuals','partners','directory','analysis-scope','b2b-insights','ucc','pks','referrals','analysis','report']);
+async function warmOverview(workspace){
+ workspace.overviewError='';
+ try{workspace.overviewGroups=await loadOverviewGroups(workspace);}
+ catch(error){workspace.overviewError=authErrorMessage(error);}
+ if(state.workspace===workspace&&page==='overview')render();
+}
 function warmPatients(workspace){
  workspace.patientLoadError='';
  return loadOrganizationPatients(workspace,p=>{workspace.patientProgress='Memuat pasien '+p.loaded.toLocaleString('id-ID')+'…';if(state.workspace===workspace&&patientPages.has(page)&&!workspace.patientsReady){const status=document.querySelector('#content [role=status] p');if(status)status.textContent=workspace.patientProgress;}}).then(()=>{if(state.workspace===workspace){invalidateProjections();render();}}).catch(error=>{if(state.workspace===workspace){workspace.patientLoadError=authErrorMessage(error);render();}});
@@ -470,13 +476,7 @@ async function openOrganization(id){
   gate.hidden=true;
   shell.hidden=false;
   if(canAdmin())reset();else goto('my-workspace');
-  if(page==='overview'){
-   void loadOverviewGroups(loaded).then(groups=>{
-    if(state.workspace===loaded){loaded.overviewGroups=groups;render();}
-   }).catch(()=>{
-    if(state.workspace===loaded&&!loaded.patientLoading)void warmPatients(loaded);
-   });
-  }
+
 }
 async function refreshAccount(user){
   currentUser=user;idleGuard.reset();
@@ -584,6 +584,7 @@ async function handleAccount(form,values){
 
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;if(working){if(b.dataset.uploadDiscard||b.dataset.uploadConfirmDiscard||b.dataset.uploadResume)toast('Proses sebelumnya masih berjalan. Tunggu hasilnya sebelum melanjutkan atau membatalkan antrean.');return;}
+ if(b.dataset.overviewRetry){void warmOverview(state.workspace);render();return;}
  if(b.dataset.patientRetry){void warmPatients(state.workspace);return;}
  if(b.dataset.staff){await accountAdmin.click(b.dataset.staff);return;}
  if(b.dataset.openOrg||b.dataset.account){
