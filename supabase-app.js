@@ -5,9 +5,9 @@ import {createAccountsUI} from './hospitalops-accounts.js?v=20261206-managed1';
 import {validateAuthForm,authErrorMessage,authCallbackIssue,cleanAuthUrl} from './hospitalops-auth.js?v=20261210-security1';
 import {installTableSorting} from './hospitalops-table-sort.js?v=20261209-smooth1';
 import {createDispositions} from './hospitalops-dispositions.js?v=20261209-smooth1';
-import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261209-smooth1';
+import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261211-rfm2';
 import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261211-design1';
-import {createGrowth} from './runtut-growth.js?v=20261211-design1';
+import {createGrowth} from './runtut-growth.js?v=20261211-rfm2';
 import {createDirectory} from './hospitalops-directory.js?v=20261211-design1';
 import {createWorkspace} from './hospitalops-workspace.js?v=20261209-smooth1';
 import {createTeam} from './hospitalops-team.js?v=20261209-smooth1';
@@ -308,7 +308,7 @@ const accountAdmin=createAccountsUI({heading,panel,button,table,label,input,sele
 const targets=createTargets({revision:projectionRevision,rows:analysisRows,customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,esc,show,form,money,unique,render,patientDetail:row=>row&&patientFields.detail(row),scope:()=>state.workspace?.id||'',actor:()=>currentUser?.email||previewRole,wide:()=>modal.classList.add('lead-dialog')});
 const visuals=createVisuals({isActive:()=>page==='visuals',scopeRows:analysisScope.filter,render,patientDetail:row=>row&&patientFields.detail(row),enrichSegments:rows=>growth.analyticsRows(rows),rows:()=>patientFields.hydrate(directory.patients(patientData.all())),customFields:()=>patientFields.fields().filter(f=>f.scope!=='program'),records,data,heading,panel,button,table,label,input,select,options,esc,show,form,money,unique,
  wide:()=>modal.classList.add('lead-dialog')});
-const partnerPatients=createPartnerPatients({filterPanel:()=>growth.filterPanel(),matches:name=>growth.matches(name),badge:name=>growth.badge(name),marketingAccounts:team.staff,rows:()=>analysisScope.filter(directory.patients(patientData.all())),profiles:()=>records('partners'),data,workspaceKey:()=>state.workspace?.id,
+const partnerPatients=createPartnerPatients({periodControls:()=>growth.periodControls(),periodRows:rows=>growth.periodRows(rows),filterPanel:()=>growth.filterPanel(),matches:name=>growth.matches(name),badge:name=>growth.badge(name),marketingAccounts:team.staff,rows:()=>analysisScope.filter(directory.patients(patientData.all())),profiles:()=>records('partners'),data,workspaceKey:()=>state.workspace?.id,
  heading,panel,button,table,esc,fmt,money,options,show,label,input,select,form,
  agreements:()=>allowed(mod('pks'))?records('pks'):[],setReferenceType:directory.setType,wide:()=>modal.classList.add('lead-dialog')});
 const b2b=createB2B({profileEditor:partnerPatients.editor,records,data,active:id=>allowed(mod(id)),heading,panel,button,table,label,input,select,options,esc,fmt,

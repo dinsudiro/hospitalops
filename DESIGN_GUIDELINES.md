@@ -29,6 +29,7 @@ Approved direction: account/access and patient-directory designs, followed by mo
 - Lab tariff matching has its own configured nominal source and does not change revenue.
 - Monitoring uses discharge dates, effective calendars, exclusive service allocation and confirmed completeness. Do not sum incompatible volume units. The summary and daily chart identify the selected service.
 - Missing targets and missing/incomplete data cannot be presented as target achievement. Do not invent a projection when the required completeness is absent.
+- RFM segments remain separate from data quality: show provisional calculated segments with a clickable incomplete-visit count; use explicit unavailable states when all dates or monetary values are absent. Period totals use discharge dates and disclose excluded undated visits. Private payment buckets can be filtered separately without rewriting payer references.
 - Segmentation uses the actual configured observation period and as-of date. No transactions and needs review are quality states, separate from the five RFM segments.
 - Existing IDs, records, authorizations, audit, snapshots, imports, patient attribution and fee rules remain authoritative. UI changes must not silently reclassify or rewrite them.
 

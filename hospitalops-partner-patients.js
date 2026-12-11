@@ -1,6 +1,8 @@
+import {disclosure,pairedViews,actionMenu} from './runtut-design.js?v=20261211-design1';
 import {memoizeBounded} from './runtut-performance.js?v=20261209-smooth1';
 import {compareSortValues} from './hospitalops-table-sort.js?v=20261209-smooth1';
 import {patientRevenue} from './hospitalops-patient-metrics.js?v=20261202-revenuezero1';
+import {patientDate} from './hospitalops-patient-model.js?v=20261209-smooth1';
 import {payerKey} from './hospitalops-directory.js?v=20261209-smooth1';
 
 export const demoMarketingAccounts=[
@@ -75,6 +77,9 @@ export function summarizePartners(rows,profiles=[]){
  return [...groups.values()].map(g=>({...g,accountPic:accountLabel(g.profiles[0]),patientCount:g.patients.size,visitCount:g.rows.length}))
   .sort((a,b)=>b.revenue-a.revenue||a.name.localeCompare(b.name));
 }
+export function summarizePeriodPartners(all,selected,profiles){
+ const totals=new Map(summarizePartners(selected,profiles).map(g=>[g.key,g]));return summarizePartners(all,profiles).map(g=>{const current=totals.get(g.key);return {...(current||{...g,rows:[],patients:new Set(),patientCount:0,visitCount:0,revenue:0,missingRevenue:0}),allVisitCount:g.visitCount,unplaced:g.rows.filter(r=>!patientDate(r[6])).length};});
+}
 export function createPartnerPatients(ui){
  const {rows,profiles,data,heading,panel,button,table,esc,fmt,money,options,show,label,input,select,form}=ui;
  let scope=null,query='',type='',source='',from='',to='',page=1,detailKey='',detailQuery='',detailPage=1,sortKey='revenue',sortDirection='descending';
@@ -84,7 +89,8 @@ export function createPartnerPatients(ui){
  let bulk=null,bulkBusy=false,detailSortColumn=3,detailSortDescending=true;
  const filteredRows=()=>rows().filter(r=>(!from||r[5]>=from)&&(!to||r[5]<=to));
  const groupCache=memoizeBounded((source,profiles,from,to)=>summarizePartners(source.filter(r=>(!from||r[5]>=from)&&(!to||r[5]<=to)),profiles),2);
- const groups=()=>groupCache(rows(),profiles(),from,to);
+ const periodGroups=memoizeBounded(summarizePeriodPartners,2);
+ const groups=()=>ui.periodRows?periodGroups(rows(),ui.periodRows(rows()),profiles()):groupCache(rows(),profiles(),from,to);
  const find=key=>groups().find(g=>g.key===key);
  const plainButton=(title,action,extra='')=>button(title,'data-partner-patients="'+action+'" '+extra);
  const nameButton=g=>'<button class="rowbtn" data-partner-patients="detail" data-partner-key="'+esc(g.key)+'">'+esc(g.name)+'</button>';
@@ -94,35 +100,27 @@ export function createPartnerPatients(ui){
   scope=data();sortKey='revenue';sortDirection='descending';query='';type='';source='';from='';to='';page=1;detailKey='';detailQuery='';detailPage=1;detailSortColumn=3;detailSortDescending=true;
  }
  function view(){
-  reset();
-  const types=[...new Set(groups().map(g=>g.type))].sort();
-  const filters='<div class="filters"><input id="partner-patients-query" type="search" aria-label="Cari mitra" placeholder="Cari mitra, kategori, atau PIC account…" value="'+esc(query)+'">'+
-   '<select id="partner-patients-type" aria-label="Kategori mitra">'+options([['','Semua kategori'],...types],type)+'</select>'+
-   '<select id="partner-patients-source" aria-label="Sumber mitra">'+options([['','Semua sumber'],['patients','Data Pasien'],['manual','Profil manual tanpa kunjungan']],source)+'</select>'+
-   '<label>Dari <input id="partner-patients-from" type="date" aria-label="Kunjungan dari" value="'+esc(from)+'"></label>'+
-   '<label>Sampai <input id="partner-patients-to" type="date" aria-label="Kunjungan sampai" value="'+esc(to)+'"></label></div>';
-  return heading('Mitra B2B','Penjamin dari Data Pasien dikelompokkan otomatis menurut kategori di Ref Direktori.',
-   button('Data Pasien','data-nav="patients"')+plainButton('Edit massal','bulk-open')+button('Tambah mitra','data-b2b="partner-new"','plus',true))+
-   panel('Daftar mitra dan realisasi','Jumlah pasien memakai No RM. Jika No RM kosong atau 0, digunakan No Registrasi. Pendapatan mengutamakan Total Asuransi; jika kosong atau 0 memakai Total Billing. Nilai 0 dianggap kosong. Kedua kolom tidak dijumlahkan.',
-    filters+(ui.filterPanel?.()||'')+'<div id="partner-patients-results">'+results()+'</div>');
+  reset();const types=[...new Set(groups().map(g=>g.type))].sort();
+  const search='<input id="partner-patients-query" type="search" aria-label="Cari mitra" placeholder="Cari mitra atau PIC" value="'+esc(query)+'">';
+  const filters='<div class="ds-partner-filters"><label>Kategori<select id="partner-patients-type" aria-label="Kategori mitra">'+options([['','Semua kategori'],...types],type)+'</select></label><label>Sumber<select id="partner-patients-source" aria-label="Sumber mitra">'+options([['','Semua sumber'],['patients','Dari kunjungan'],['manual','Profil manual tanpa kunjungan']],source)+'</select></label></div>'+(ui.filterPanel?.()||'');
+  return '<div class="ds-page ds-partners">'+heading('Mitra B2B','',actionMenu(button('Data pasien','data-nav="patients"')+plainButton('Edit massal','bulk-open'),'Aksi mitra')+button('Tambah mitra','data-b2b="partner-new"','plus',true))+(ui.periodControls?.()||'')+'<section class="ds-surface"><div class="ds-toolbar">'+search+disclosure('Filter',filters,'ds-filter')+'</div><div id="partner-patients-results">'+results()+'</div></section></div>';
  }
  function pager(part,page,pages){
-  return '<div class="actions">'+plainButton('Sebelumnya',part+'-previous',page===1?'disabled':'')+'<span>Halaman '+page+' / '+pages+'</span>'+
+  return '<div class="ds-pagination">'+plainButton('Sebelumnya',part+'-previous',page===1?'disabled':'')+'<span>Halaman '+page+' / '+pages+'</span>'+
    plainButton('Berikutnya',part+'-next',page===pages?'disabled':'')+'</div>';
  }
  function selectedGroups(){return sortPartners(groups().filter(g=>(ui.matches?.(g.name)??true)&&(!type||g.type===type)&&payerKey(g.name+' '+g.type+' '+g.accountPic).includes(payerKey(query))&&
-   (!source||source==='patients'&&g.visitCount>0||source==='manual'&&g.visitCount===0)),sortKey,sortDirection)}
+   (!source||source==='patients'&&(g.allVisitCount??g.visitCount)>0||source==='manual'&&(g.allVisitCount??g.visitCount)===0)),sortKey,sortDirection)}
  function results(){
   const selected=selectedGroups();
   const pages=Math.max(1,Math.ceil(selected.length/size));page=Math.min(page,pages);
   const body=selected.slice((page-1)*size,page*size).map(g=>'<tr><td>'+nameButton(g)+
-   (ui.badge?.(g.name)||'')+'<div class="sub">'+(g.visitCount?'Data Pasien':'Profil manual')+'</div></td><td>'+esc(g.type)+'</td><td>'+esc(g.accountPic)+'</td><td>'+
-   g.patientCount.toLocaleString('id-ID')+'</td><td>'+g.visitCount.toLocaleString('id-ID')+'</td><td>'+(g.visitCount&&g.missingRevenue===g.visitCount?'—':money(g.revenue))+(g.missingRevenue?'<div class="sub">'+g.missingRevenue+' pendapatan belum terisi</div>':'')+'</td><td>'+
+   (ui.badge?.(g.name)||'')+'</td><td>'+esc(g.type)+'</td><td>'+esc(g.accountPic)+'</td><td>'+
+   g.patientCount.toLocaleString('id-ID')+'</td><td>'+g.visitCount.toLocaleString('id-ID')+'</td><td>'+((g.visitCount&&g.missingRevenue===g.visitCount||!g.visitCount&&g.unplaced)?'—':money(g.revenue))+(g.missingRevenue?'<div class="sub">'+g.missingRevenue+' pendapatan belum terisi</div>':'')+'</td><td>'+
    (g.profiles.length?g.profiles.map(profileButton).join(' '):plainButton('Lengkapi profil','profile','data-partner-key="'+esc(g.key)+'"'))+'</td></tr>').join('');
-  return (from&&to&&from>to?'<p role="alert">Tanggal sampai harus sama dengan atau setelah tanggal dari.</p>':'')+
-   '<p class="sub">'+selected.length+' mitra · '+selected.reduce((s,g)=>s+g.visitCount,0).toLocaleString('id-ID')+' kunjungan · Pendapatan '+
-   money(selected.reduce((s,g)=>s+g.revenue,0))+'</p>'+
-   partnerTable(body||'<tr><td colspan="7">Belum ada mitra yang sesuai. Unggah laporan Data Pasien untuk menampilkan penjaminnya.</td></tr>')+pager('list',page,pages);
+  const visible=selected.slice((page-1)*size,page*size),mobile='<div class="ds-list ds-partner-list">'+visible.map(g=>'<article><div><strong>'+nameButton(g)+'</strong><small>'+esc(g.type)+'</small><div class="ds-partner-labels">'+(ui.badge?.(g.name)||'')+'</div><small>PIC · '+esc(g.accountPic)+'</small></div><div class="ds-list-end"><strong>'+((g.visitCount&&g.missingRevenue===g.visitCount||!g.visitCount&&g.unplaced)?'—':money(g.revenue))+'</strong><small>'+g.visitCount.toLocaleString('id-ID')+' kunjungan</small>'+plainButton('Detail','detail','data-partner-key="'+esc(g.key)+'"')+'</div></article>').join('')+'</div>';
+  return (from&&to&&from>to?'<p role="alert">Tanggal sampai harus sama dengan atau setelah tanggal dari.</p>':'')+'<p class="ds-count">'+selected.length+' entri · '+selected.reduce((sum,g)=>sum+g.visitCount,0).toLocaleString('id-ID')+' kunjungan · '+money(selected.reduce((sum,g)=>sum+g.revenue,0))+'</p>'+((selected.reduce((sum,g)=>sum+(g.unplaced||0),0))?disclosure('Kunjungan tanpa tanggal', '<p>'+selected.reduce((sum,g)=>sum+(g.unplaced||0),0).toLocaleString('id-ID')+' kunjungan belum memiliki Tanggal Keluar dan belum masuk total periode. Klik status kelengkapan mitra untuk melihat rinciannya.</p>'):'')+pairedViews(partnerTable(body||'<tr><td colspan="7">Belum ada mitra pada filter ini.</td></tr>'),mobile||'<p>Belum ada mitra pada filter ini.</p>')+pager('list',page,pages);
+
  }
  function partnerTable(body){
   const headers=[['name','Nama mitra / penjamin'],['type','Kategori mitra'],['accountPic','PIC Account Marketing'],['patientCount','Jumlah pasien'],['visitCount','Kunjungan'],['revenue','Pendapatan']];
