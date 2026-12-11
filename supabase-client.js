@@ -1,7 +1,7 @@
 import {discardQueuedUpload} from './runtut-upload-recovery.js?v=20261211-cancel1';
 import {visitFields,visitRecord,visitRow,visitEntry,valueRecord,valueRow,bucketRows} from './hospitalops-patient-row-adapter.js?v=20261209-smooth1';
 import {uploadQueue} from './runtut-upload-queue.js?v=20261209-rows1';
-import {prepareBoundedUpload,upgradeUpload,transmitUpload} from './runtut-upload-transport.js?v=20261209-uploadv2';
+import {prepareBoundedUpload,upgradeUpload,transmitUpload,splitUploadText} from './runtut-upload-transport.js?v=20261209-uploadv2';
 import { createClient } from './supabase-sdk-2.119.0.mjs';
 import {createAuth} from './hospitalops-auth.js?v=20261210-security1';
 import { supabaseUrl, publishableKey } from './supabase-config.js';
@@ -154,11 +154,44 @@ export async function manageStaffAccounts(body){
 function queueScope(workspace){if(!workspace.uid)throw Error('Identitas akun upload belum tersedia. Buka ulang organisasi.');return workspace.uid+':'+workspace.id;}
 function stageApi(workspace,version=1){
  const suffix=version===2?'batch-':'part-';
- const partId=(id,i)=>'upload~'+id+'~'+suffix+String(i).padStart(10,'0');
+ const entryId=(id,kind,i)=>'upload~'+id+'~'+kind+String(i).padStart(10,'0');
+ const repack=async(id,index,ranges,hash)=>unwrap(await client.rpc('hospitalops_repack_upload_batch',{
+  target_workspace:workspace.id,target_upload:id,batch_index:index,source_ranges:ranges,expected_hash:hash
+ }).abortSignal(AbortSignal.timeout(20000)));
+ async function writePart(id,kind,index,text){
+  const entry_id=entryId(id,kind,index);
+  const result=await client.rpc('hospitalops_save_entries',{target_workspace:workspace.id,changes:[
+   {id:entry_id,version:null,action:'write',payload:{index,text}}
+  ]}).abortSignal(AbortSignal.timeout(20000));
+  if(result.error?.code==='40001'){
+   const existing=unwrap(await client.from('hospitalops_entries').select('payload')
+    .eq('workspace_id',workspace.id).eq('entry_id',entry_id).maybeSingle().abortSignal(AbortSignal.timeout(20000)));
+   if(existing?.payload?.text===text)return;
+  }
+  unwrap(result);
+ }
  return {
   async committed(id,signal){let request=client.from('hospitalops_entries').select('payload').eq('workspace_id',workspace.id).eq('entry_id','upload~'+id+'~receipt').maybeSingle();if(signal)request=request.abortSignal(signal);const value=unwrap(await request);return value?.payload?.committed===true;},
   async parts(id){const out=[];let after=null;for(;;){let q=client.from('hospitalops_entries').select('entry_id').eq('workspace_id',workspace.id).like('entry_id','upload~'+id+'~'+suffix+'%').order('entry_id').limit(500);if(after)q=q.gt('entry_id',after);const list=unwrap(await q);for(const r of list)out.push(Number(r.entry_id.split(suffix)[1]));if(list.length<500)break;after=list.at(-1).entry_id;}return out;},
-  async write(id,index,text,ranges,hash){if(version===2&&ranges){const reused=unwrap(await client.rpc('hospitalops_repack_upload_batch',{target_workspace:workspace.id,target_upload:id,batch_index:index,source_ranges:ranges,expected_hash:hash}));if(reused)return;}const entry_id=partId(id,index),result=await client.rpc('hospitalops_save_entries',{target_workspace:workspace.id,changes:[{id:entry_id,version:null,action:'write',payload:{index,text}}]});if(result.error?.code==='40001'){const existing=unwrap(await client.from('hospitalops_entries').select('payload').eq('workspace_id',workspace.id).eq('entry_id',entry_id).maybeSingle());if(existing?.payload?.text===text)return;}unwrap(result);},
+  async write(id,index,text,ranges,hash){
+   if(version===2&&ranges&&await repack(id,index,ranges,hash))return;
+   if(version!==2||new TextEncoder().encode(text).byteLength<=256*1024){
+    await writePart(id,suffix,index,text);
+    return;
+   }
+   // The current finalizer consumes a complete batch. Rebuild it from bounded requests
+   // in the existing private staging area, preserving the original batch hash and ID.
+   const pieces=splitUploadText(text.slice(1,-1),48*1024);
+   const first=1000000000+index*4096;
+   if(pieces.length>=4096||first+pieces.length>2147483647)throw Error('Bagian upload terlalu besar untuk dipulihkan.');
+   const sources=[];
+   for(const [offset,piece] of pieces.entries()){
+    const partIndex=first+offset;
+    await writePart(id,'part-',partIndex,piece);
+    sources.push({index:partIndex,start:1,length:[...piece].length});
+   }
+   if(!await repack(id,index,sources,hash))throw Error('Bagian upload belum lengkap. Lanjutkan upload tertunda untuk mencoba lagi.');
+  },
   async finish(id,count,hashes){const result=await client.rpc(version===2?'hospitalops_finish_upload_v2':'hospitalops_finish_upload',version===2?{target_workspace:workspace.id,target_upload:id,batch_hashes:hashes}:{target_workspace:workspace.id,target_upload:id,part_count:count});if(result.error?.code==='40001')throw Object.assign(new Error('Data organisasi berubah selama upload. Batalkan antrean, buka ulang organisasi, lalu unggah kembali agar perubahan terbaru tetap aman.'),{code:'hospitalops/conflict'});unwrap(result);}
  };
 }
