@@ -21,7 +21,7 @@ import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  mfaStatus, enrollMfa, verifyMfa, watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
  createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
-} from './supabase-client.js?v=20261210-security1';
+} from './supabase-client.js?v=20261211-cancel1';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -532,7 +532,7 @@ async function handleAccount(form,values){
 }
 
 document.addEventListener('click',async e=>{
- const b=e.target.closest('button');if(!b||working)return;
+ const b=e.target.closest('button');if(!b)return;if(working){if(b.dataset.uploadDiscard||b.dataset.uploadConfirmDiscard||b.dataset.uploadResume)toast('Proses sebelumnya masih berjalan. Tunggu hasilnya sebelum melanjutkan atau membatalkan antrean.');return;}
  if(b.dataset.patientRetry){void warmPatients(state.workspace);return;}
  if(b.dataset.staff){await accountAdmin.click(b.dataset.staff);return;}
  if(b.dataset.openOrg||b.dataset.account){
@@ -546,8 +546,9 @@ document.addEventListener('click',async e=>{
   return;
  }
  if(!state.workspace&&b.dataset.action!=='close')return;
- if(b.dataset.uploadDiscard){const workspace=state.workspace;working=true;try{await discardPatientUpload(workspace);modal.close();render();toast('Antrean dibatalkan. Data laporan tidak berubah.');}catch(error){cloudError(error)}finally{working=false}return;}
- if(b.dataset.uploadResume){const workspace=state.workspace;working=true;b.disabled=true;try{await resumePatientUpload(workspace,{onProgress:p=>{b.textContent=progressText(p)}});const fresh=await loadOrganization(workspace.id,currentUser.id);if(state.workspace===workspace){state.workspace=fresh;modal.close();goto('patients');toast('Upload selesai dan data tersimpan.');}}catch(error){cloudError(error)}finally{working=false;b.disabled=false}return;}
+ if(b.dataset.uploadDiscard){show('Batalkan antrean upload?','<p>Bagian upload yang belum aktif akan dihapus. Data pasien yang sudah aktif tetap tersedia. Untuk mengunggah data ini lagi, Anda perlu memilih file sumber.</p><div class="actions">'+button('Kembali','data-action="close"')+button('Batalkan antrean','data-upload-confirm-discard="true"','',true)+'</div><p id="upload-discard-status" role="status" aria-live="polite"></p>');return;}
+ if(b.dataset.uploadConfirmDiscard){const workspace=state.workspace;working=true;b.disabled=true;b.textContent='Membatalkan…';try{const result=await discardPatientUpload(workspace,{onProgress:message=>{if(state.workspace===workspace){const status=document.getElementById('upload-discard-status');if(status)status.textContent=message;}}});if(state.workspace===workspace){modal.close();render();toast(result.status==='empty'?'Antrean di perangkat ini sudah kosong.':'Antrean dibatalkan. Data pasien aktif tetap tersedia.');}}catch(error){if(state.workspace===workspace){const status=document.getElementById('upload-discard-status');if(status)status.textContent='Pembatalan belum selesai.';cloudError(error);}}finally{working=false;if(b.isConnected){b.disabled=false;b.textContent='Coba batalkan lagi';}}return;}
+ if(b.dataset.uploadResume){const workspace=state.workspace;working=true;b.disabled=true;try{await resumePatientUpload(workspace,{onProgress:p=>{b.textContent=progressText(p)}});const fresh=await loadOrganization(workspace.id,currentUser.id);if(state.workspace===workspace){state.workspace=fresh;modal.close();goto('patients');toast('Upload selesai dan data tersimpan.');}}catch(error){cloudError(error)}finally{working=false;if(b.isConnected){b.disabled=false;b.textContent='Lanjutkan upload tertunda';}}return;}
  if(b.dataset.pfield){patientFields.click(b.dataset);return}
  if(b.dataset.disposition){dispositions.click(b.dataset);return}
  if(b.dataset.partnerPatients){partnerPatients.click(b.dataset);return}

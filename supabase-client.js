@@ -1,3 +1,4 @@
+import {discardQueuedUpload} from './runtut-upload-recovery.js?v=20261211-cancel1';
 import {visitFields,visitRecord,visitRow,visitEntry,valueRecord,valueRow,bucketRows} from './hospitalops-patient-row-adapter.js?v=20261209-smooth1';
 import {uploadQueue} from './runtut-upload-queue.js?v=20261209-rows1';
 import {prepareBoundedUpload,upgradeUpload,transmitUpload} from './runtut-upload-transport.js?v=20261209-uploadv2';
@@ -151,7 +152,7 @@ function stageApi(workspace,version=1){
  const suffix=version===2?'batch-':'part-';
  const partId=(id,i)=>'upload~'+id+'~'+suffix+String(i).padStart(10,'0');
  return {
-  async committed(id){const value=unwrap(await client.from('hospitalops_entries').select('payload').eq('workspace_id',workspace.id).eq('entry_id','upload~'+id+'~receipt').maybeSingle());return value?.payload?.committed===true;},
+  async committed(id,signal){let request=client.from('hospitalops_entries').select('payload').eq('workspace_id',workspace.id).eq('entry_id','upload~'+id+'~receipt').maybeSingle();if(signal)request=request.abortSignal(signal);const value=unwrap(await request);return value?.payload?.committed===true;},
   async parts(id){const out=[];let after=null;for(;;){let q=client.from('hospitalops_entries').select('entry_id').eq('workspace_id',workspace.id).like('entry_id','upload~'+id+'~'+suffix+'%').order('entry_id').limit(500);if(after)q=q.gt('entry_id',after);const list=unwrap(await q);for(const r of list)out.push(Number(r.entry_id.split(suffix)[1]));if(list.length<500)break;after=list.at(-1).entry_id;}return out;},
   async write(id,index,text,ranges,hash){if(version===2&&ranges){const reused=unwrap(await client.rpc('hospitalops_repack_upload_batch',{target_workspace:workspace.id,target_upload:id,batch_index:index,source_ranges:ranges,expected_hash:hash}));if(reused)return;}const entry_id=partId(id,index),result=await client.rpc('hospitalops_save_entries',{target_workspace:workspace.id,changes:[{id:entry_id,version:null,action:'write',payload:{index,text}}]});if(result.error?.code==='40001'){const existing=unwrap(await client.from('hospitalops_entries').select('payload').eq('workspace_id',workspace.id).eq('entry_id',entry_id).maybeSingle());if(existing?.payload?.text===text)return;}unwrap(result);},
   async finish(id,count,hashes){const result=await client.rpc(version===2?'hospitalops_finish_upload_v2':'hospitalops_finish_upload',version===2?{target_workspace:workspace.id,target_upload:id,batch_hashes:hashes}:{target_workspace:workspace.id,target_upload:id,part_count:count});if(result.error?.code==='40001')throw Object.assign(new Error('Data organisasi berubah selama upload. Batalkan antrean, buka ulang organisasi, lalu unggah kembali agar perubahan terbaru tetap aman.'),{code:'hospitalops/conflict'});unwrap(result);}
@@ -164,11 +165,9 @@ export async function resumePatientUpload(workspace,{onProgress=()=>{}}={}){
  await transmitUpload(job,stageApi(workspace,job.version),onProgress);await uploadQueue.remove(scope);workspace.uploadPending=null;
 }
 
-export async function discardPatientUpload(workspace){
- const scope=queueScope(workspace),meta=await uploadQueue.meta(scope);if(!meta)return;
- if(await stageApi(workspace).committed(meta.id))throw Error('Upload sudah tersimpan. Pilih Lanjutkan upload tertunda untuk memuat hasilnya.');
- const result=await client.rpc('hospitalops_cancel_upload',{target_workspace:workspace.id,target_upload:meta.id});if(result.error?.code==='55000')throw Error('Upload sudah tersimpan. Pilih Lanjutkan upload tertunda untuk memuat hasilnya.');unwrap(result);
- await uploadQueue.remove(scope);workspace.uploadPending=null;
+export async function discardPatientUpload(workspace,options={}){
+ const scope=queueScope(workspace),result=await discardQueuedUpload({meta:()=>uploadQueue.meta(scope),committed:(id,signal)=>stageApi(workspace).committed(id,signal),cancel:async(id,signal)=>unwrap(await client.rpc('hospitalops_cancel_upload',{target_workspace:workspace.id,target_upload:id}).abortSignal(signal)),remove:()=>uploadQueue.remove(scope)},options);
+ workspace.uploadPending=null;return result;
 }
 
 export async function mfaStatus(){const level=unwrap(await client.auth.mfa.getAuthenticatorAssuranceLevel()),factors=unwrap(await client.auth.mfa.listFactors());return {...level,factors:(factors.totp||[]).filter(f=>f.status==='verified')};}
