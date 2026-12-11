@@ -84,6 +84,10 @@ export async function loadOrganization(id,uid,attempt=0,{deferPatients=false}={}
   if(!deferPatients)await loadOrganizationPatients(workspace);
   return workspace;
 }
+export async function loadOverviewGroups(workspace){
+ return unwrap(await client.rpc('hospitalops_overview_summary',{target_workspace:workspace.id}));
+}
+
 export async function loadOrganizationPatients(workspace,onProgress=()=>{}){
  if(workspace.patientsReady)return workspace;
  if(workspace.patientLoading)return workspace.patientLoading;

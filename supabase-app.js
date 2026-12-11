@@ -8,7 +8,8 @@ import {createDispositions} from './hospitalops-dispositions.js?v=20261209-smoot
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261211-rfm2';
 import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261211-design1';
 import {createGrowth} from './runtut-growth.js?v=20261211-rfm2';
-import {createDirectory} from './hospitalops-directory.js?v=20261211-design1';
+import {enrichPatientSources} from './hospitalops-patient-model.js?v=20261209-smooth1';
+import {createDirectory,enrichPatients} from './hospitalops-directory.js?v=20261211-design1';
 import {createWorkspace} from './hospitalops-workspace.js?v=20261209-smooth1';
 import {createTeam} from './hospitalops-team.js?v=20261209-smooth1';
 import {createTargets} from './hospitalops-targets.js?v=20261211-design1';
@@ -20,8 +21,8 @@ import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  mfaStatus, enrollMfa, verifyMfa, watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
- createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
-} from './supabase-client.js?v=20261211-cancel1';
+ createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadOverviewGroups, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
+} from './supabase-client.js?v=20261211-overview1';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -74,7 +75,7 @@ const initials=(s)=>s.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase(
 function toast(msg){const box=document.querySelector('#toast');box.hidden=false;box.textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.hidden=true,3200)}
 function button(label,action,ic='',primary=false){return '<button type="button" class="btn '+(primary?'primary':'')+'" '+action+'>'+ (ic?icon(ic):'')+esc(label)+'</button>'}
 function pill(s){return '<span class="pill '+(['Proposal','Negosiasi','Diproses'].includes(s)?'warn':['Terjadwal','Prospek','Kualifikasi'].includes(s)?'neutral':'')+'">'+esc(s)+'</span>'}
-function goto(id){if(!allowed(mod(id)))return;if(page==='visuals'&&id!=='visuals')visuals.release?.();page=id;query='';statusFilter='';patientFilters={};document.querySelector('#sidebar').classList.remove('open');render();window.scrollTo(0,0)}
+function goto(id){if(!allowed(mod(id)))return;if(page==='visuals'&&id!=='visuals')visuals.release?.();page=id;query='';statusFilter='';patientFilters={};document.querySelector('#sidebar').classList.remove('open');render();if(patientPages.has(id)&&id!=='overview'&&!org().patientsReady&&!org().patientLoading)void warmPatients(org());window.scrollTo(0,0)}
 function nav(id){return 'data-nav="'+esc(id)+'"'}
 let chromeKey='';
 function render(){
@@ -89,16 +90,30 @@ function render(){
   }
   const content=document.querySelector('#content');
   const views={'analysis-scope':analysisScope.view,ucc:growth.uccView,'b2b-insights':growth.rfmView,accounts:accountAdmin.view,overview,'my-workspace':workspace.view,'workspace-team':team.view,patients:patientData.view,directory:directory.view,'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
-  if(patientPages.has(page)&&!org().patientsReady){content.innerHTML=heading(mod(page)[1],'')+'<section class="panel card" role="status"><p>'+esc(org().patientLoadError||org().patientProgress||'Memuat data pasien…')+'</p>'+ (org().patientLoadError?button('Coba lagi','data-patient-retry="true"'):'')+'</section>';return;}
-  content.innerHTML=(['overview','my-workspace','workspace-team','targets','partners','visuals','b2b-insights','ucc','analysis','report'].includes(page)?analysisScope.banner(page==='visuals'&&visuals.includesExcluded()):'')+(views[page]||recordView)();applyAccess();
+  if(page!=='overview'&&patientPages.has(page)&&!org().patientsReady){content.innerHTML=heading(mod(page)[1],'')+'<section class="panel card" role="status"><p>'+esc(org().patientLoadError||org().patientProgress||'Memuat data pasien…')+'</p>'+ (org().patientLoadError?button('Coba lagi','data-patient-retry="true"'):'')+'</section>';return;}
+  content.innerHTML=(['overview','my-workspace','workspace-team','targets','partners','visuals','b2b-insights','ucc','analysis','report'].includes(page)?(org().patientsReady?analysisScope.banner(page==='visuals'&&visuals.includesExcluded()):''):'')+(views[page]||recordView)();applyAccess();
 }
 function heading(title,sub,actions='',tag=''){return '<div class="heading"><div>'+(tag?'<div class="eyebrow">'+esc(tag)+'</div>':'')+'<h1>'+esc(title)+'</h1><p class="sub">'+esc(sub)+'</p></div><div class="actions">'+actions+'</div></div>'}
 function panel(title,sub,body,action=''){return '<section class="panel card"><div class="panel-head"><div><h2>'+esc(title)+'</h2><p class="sub">'+esc(sub)+'</p></div>'+action+'</div>'+body+'</section>'}
 function link(id,label='Lihat semua →'){return allowed(mod(id))?'<button class="link" '+nav(id)+'>'+esc(label)+'</button>':''}
+const overviewCategories={
+ in:['RAWAT INAP','ICU','PICU','NICU DAN PERINA II'],
+ out:['RAWAT JALAN','REHABILITASI MEDIK','MCU DAN VAKSIN']
+};
 function total(type){
- if(patientData.all().length)return analysisRows().filter(r=>type==='in'?['RAWAT INAP','ICU','PICU','NICU DAN PERINA II'].includes(r[7].toUpperCase()):
-  ['RAWAT JALAN','REHABILITASI MEDIK','MCU DAN VAKSIN'].includes(r[7].toUpperCase())).length;
- return data().patients[type].reduce((sum,r)=>sum+r[4],0)}
+ const categories=overviewCategories[type];
+ if(!org().patientsReady&&org().overviewGroups){
+  const rows=org().overviewGroups.map(group=>Object.assign(Array(30).fill(null),{
+   7:group.source_category,8:group.unit,9:group.payer_name,13:group.payer_type_source,
+   28:{sourceInput:group.source_input},29:Number(group.visits)
+  }));
+  if(rows.length)return analysisScope.filter(enrichPatientSources(enrichPatients(rows,directory.entries()),records('patient-source-directory')))
+   .reduce((sum,row)=>sum+(categories.includes(row[7].toUpperCase())?row[29]:0),0);
+ }
+ if(patientData.all().length)return analysisRows().filter(r=>categories.includes(r[7].toUpperCase())).length;
+ return data().patients[type].reduce((sum,r)=>sum+r[4],0);
+}
+const overviewReady=()=>org().patientsReady||Boolean(org().overviewGroups);
 function adsTotal(field){return data().ads.reduce((acc,r)=>acc+r[field],0)}
 function periodRows(id){const [start,end]=dateWindow();return records(id).filter(r=>r.date>=start&&r.date<=end)}
 function metric(label,value,detail,change,ic,color,id){if(id==='out'||id==='in')id='patients';return '<button class="card metric" '+nav(id)+'><div class="metric-top">'+esc(label)+'<span class="tile-icon '+color+'">'+icon(ic)+'</span></div><b>'+esc(value)+'</b><div class="metric-foot"><span class="pill">'+esc(change)+'</span>'+esc(detail)+'</div></button>'}
@@ -108,7 +123,7 @@ function flow(){
 }
 function overview(){
  const metrics=[
- ['Rawat Jalan',num(total('out')),'pasien tercatat','RJ','people','','out'],['Rawat Inap',num(total('in')),'pasien tercatat','RI','heart','blue','in'],
+ ['Rawat Jalan',overviewReady()?num(total('out')):'—','pasien tercatat','RJ','people','','out'],['Rawat Inap',overviewReady()?num(total('in')):'—','pasien tercatat','RI','heart','blue','in'],
  ['Peluang Sales',num(periodRows('pipeline').filter(r=>!['Won','Lost'].includes(b2b.stage(r))).length),'dalam periode','Aktif','sales','amber','pipeline'],['Belanja Iklan',money(adsTotal('spend')),'anggaran terpakai',percent(adsTotal('spend'),adsTotal('budget')),'money','purple','spend'],
  ['Leads Tercatat',num(periodRows('leads').length),'dalam periode','Leads','people','','leads'],['Konversi Iklan',percent(adsTotal('booking'),adsTotal('leads')),'leads ke booking','Booking','sales','blue','conv'],['Tugas Aktif',num(periodRows('tasks').filter(r=>r.status!=='Selesai').length),'dalam periode','Tugas','tasks','amber','tasks'],['Agenda Terjadwal',num(agenda().length),'agenda terjadwal','Agenda','calendar','','calendar']
  ].filter(r=>allowed(mod(['out','in'].includes(r[6])?'patients':r[6]))).slice(0,4);
@@ -119,6 +134,11 @@ function overview(){
 function chartPanel(){
  const care=chartType==='out'?'Rawat Jalan':'Rawat Inap';
  const tabs='<div class="chart-toggle">'+[['out','Rawat Jalan'],['in','Rawat Inap']].filter(([id])=>allowed(mod('patients'))).map(([k,l])=>'<button type="button" data-chart="'+k+'" class="'+(chartType===k?'on':'')+'" aria-pressed="'+(chartType===k)+'">'+l+'</button>').join('')+'</div>';
+ if(!overviewReady()){
+  const message=org().patientLoadError||org().patientProgress||'Memuat ringkasan kunjungan…';
+  const retry=org().patientLoadError?button('Coba lagi','data-patient-retry="true"'):'';
+  return panel('Kunjungan Pasien',care,'<div role="status"><p>'+esc(message)+'</p>'+retry+'</div>',tabs);
+ }
  const value=total(chartType);
  return panel('Kunjungan Pasien',care,value?'<p class="numeric">'+num(value)+' pasien tercatat</p>':'<div class="empty">Belum ada data kunjungan.</div>',tabs);
 }
@@ -433,7 +453,13 @@ async function openOrganization(id){
   gate.hidden=true;
   shell.hidden=false;
   if(canAdmin())reset();else goto('my-workspace');
-  void warmPatients(loaded);
+  if(page==='overview'){
+   void loadOverviewGroups(loaded).then(groups=>{
+    if(state.workspace===loaded){loaded.overviewGroups=groups;render();}
+   }).catch(()=>{
+    if(state.workspace===loaded&&!loaded.patientLoading)void warmPatients(loaded);
+   });
+  }
 }
 async function refreshAccount(user){
   currentUser=user;idleGuard.reset();
@@ -548,7 +574,7 @@ document.addEventListener('click',async e=>{
  if(!state.workspace&&b.dataset.action!=='close')return;
  if(b.dataset.uploadDiscard){show('Batalkan antrean upload?','<p>Bagian upload yang belum aktif akan dihapus. Data pasien yang sudah aktif tetap tersedia. Untuk mengunggah data ini lagi, Anda perlu memilih file sumber.</p><div class="actions">'+button('Kembali','data-action="close"')+button('Batalkan antrean','data-upload-confirm-discard="true"','',true)+'</div><p id="upload-discard-status" role="status" aria-live="polite"></p>');return;}
  if(b.dataset.uploadConfirmDiscard){const workspace=state.workspace;working=true;b.disabled=true;b.textContent='Membatalkan…';try{const result=await discardPatientUpload(workspace,{onProgress:message=>{if(state.workspace===workspace){const status=document.getElementById('upload-discard-status');if(status)status.textContent=message;}}});if(state.workspace===workspace){modal.close();render();toast(result.status==='empty'?'Antrean di perangkat ini sudah kosong.':'Antrean dibatalkan. Data pasien aktif tetap tersedia.');}}catch(error){if(state.workspace===workspace){const status=document.getElementById('upload-discard-status');if(status)status.textContent='Pembatalan belum selesai.';cloudError(error);}}finally{working=false;if(b.isConnected){b.disabled=false;b.textContent='Coba batalkan lagi';}}return;}
- if(b.dataset.uploadResume){const workspace=state.workspace;working=true;b.disabled=true;try{await resumePatientUpload(workspace,{onProgress:p=>{b.textContent=progressText(p)}});const fresh=await loadOrganization(workspace.id,currentUser.id);if(state.workspace===workspace){state.workspace=fresh;modal.close();goto('patients');toast('Upload selesai dan data tersimpan.');}}catch(error){cloudError(error)}finally{working=false;if(b.isConnected){b.disabled=false;b.textContent='Lanjutkan upload tertunda';}}return;}
+ if(b.dataset.uploadResume){const workspace=state.workspace;working=true;b.disabled=true;try{await resumePatientUpload(workspace,{onProgress:p=>{b.textContent=progressText(p)}});const fresh=await loadOrganization(workspace.id,currentUser.id,0,{deferPatients:true});if(state.workspace===workspace){state.workspace=fresh;modal.close();goto('patients');void warmPatients(fresh);toast('Upload selesai dan data tersimpan.');}}catch(error){cloudError(error)}finally{working=false;if(b.isConnected){b.disabled=false;b.textContent='Lanjutkan upload tertunda';}}return;}
  if(b.dataset.pfield){patientFields.click(b.dataset);return}
  if(b.dataset.disposition){dispositions.click(b.dataset);return}
  if(b.dataset.partnerPatients){partnerPatients.click(b.dataset);return}
