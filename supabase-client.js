@@ -3,7 +3,7 @@ import {visitFields,visitRecord,visitRow,visitEntry,valueRecord,valueRow,bucketR
 import {uploadQueue} from './runtut-upload-queue.js?v=20261209-rows1';
 import {prepareBoundedUpload,upgradeUpload,transmitUpload,splitUploadText} from './runtut-upload-transport.js?v=20261209-uploadv2';
 import { createClient } from './supabase-sdk-2.119.0.mjs';
-import {createAuth} from './hospitalops-auth.js?v=20261210-security1';
+import {createAuth} from './hospitalops-auth.js?v=20261211-read-cursor1';
 import { supabaseUrl, publishableKey } from './supabase-config.js';
 
 const client = createClient(supabaseUrl, publishableKey, {
@@ -99,15 +99,15 @@ async function readPatientData(workspace,onProgress,attempt=0){
  const revision=()=>client.from('hospitalops_entries').select('version').eq('workspace_id',id).eq('entry_id','system~patient-row-revision').maybeSingle().then(unwrap);
  const startRevision=(await revision())?.version||0;
   const visits=[],pageSize=1000,visitSelect=['version','source_length',...visitFields].join(',');
-  const first=await client.from('hospitalops_patient_visits').select(visitSelect,{count:'exact'}).eq('workspace_id',id).order('id').range(0,pageSize-1);
-  const appendVisits=list=>{for(const record of list){const row=visitRow(record);visits.push(row);baseline.set(visitEntry(row),record.version);}};
-  appendVisits(unwrap(first));onProgress({loaded:visits.length,total:first.count||visits.length});
-  const pageCount=Math.ceil((first.count||first.data.length)/pageSize);
-  for(let page=1;page<pageCount;page+=4){
-   const pages=await Promise.all(Array.from({length:Math.min(4,pageCount-page)},(_,offset)=>client.from('hospitalops_patient_visits').select(visitSelect).eq('workspace_id',id).order('id').range((page+offset)*pageSize,(page+offset+1)*pageSize-1)));
-   for(const result of pages)appendVisits(unwrap(result));
-   onProgress({loaded:visits.length,total:first.count||visits.length});
-   await new Promise(resolve=>setTimeout(resolve,0));
+  let afterId=null;
+  for(;;){
+   let request=client.from('hospitalops_patient_visits').select('id,'+visitSelect).eq('workspace_id',id).order('id').limit(pageSize);
+   if(afterId!==null)request=request.gt('id',afterId);
+   const list=unwrap(await request);
+   for(const record of list){const row=visitRow(record);visits.push(row);baseline.set(visitEntry(row),record.version);}
+   onProgress({loaded:visits.length});
+   if(list.length<pageSize)break;
+   afterId=list.at(-1).id;
   }
   data.records['patient-buckets']=bucketRows(visits);
   const values=[];let entityAfter=null;
