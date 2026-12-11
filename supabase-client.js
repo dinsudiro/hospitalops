@@ -84,6 +84,19 @@ export async function loadOrganization(id,uid,attempt=0,{deferPatients=false}={}
   if(!deferPatients)await loadOrganizationPatients(workspace);
   return workspace;
 }
+export async function loadPatientListPage(workspace, page, search){
+ const size=25;
+ const start=(page-1)*size;
+ let request=client.from('hospitalops_patient_visits')
+  .select('patient_name,mrn,registration,discharged_on,unit,payer_name,revenue',{count:'exact'})
+  .eq('workspace_id',workspace.id)
+  .order('discharged_on',{ascending:false,nullsFirst:false}).order('id')
+  .range(start,start+size-1);
+ const term=search.trim().slice(0,120).replace(/[\\%_*]/g,character=>'\\'+character);
+ if(term)request=request.ilike('patient_name','%'+term+'%');
+ const result=await request;
+ return {rows:unwrap(result),total:result.count||0};
+}
 export async function loadOverviewGroups(workspace){
  return unwrap(await client.rpc('hospitalops_overview_summary',{target_workspace:workspace.id}));
 }
