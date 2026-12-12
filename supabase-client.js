@@ -89,15 +89,17 @@ export async function loadFilteredPatientPage(workspace,before,filters,signal){
  const request=client.rpc('hospitalops_patient_cursor_page',{target_workspace:workspace.id,before_id:before,filters});
  return unwrap(await (signal?request.abortSignal(signal):request));
 }
-export async function loadPartnerStatistics(workspace,{from,to,page}){
- return unwrap(await client.rpc('hospitalops_partner_statistics',{
+export async function loadPartnerStatistics(workspace,{from,to,page,signal}){
+ const request=client.rpc('hospitalops_partner_statistics',{
   target_workspace:workspace.id,discharged_from:from,discharged_to:to,page_number:page
- }));
+ });
+ return unwrap(await (signal?request.abortSignal(signal):request));
 }
-export async function loadPartnerVisitPage(workspace,{partner,from,to,page}){
- return unwrap(await client.rpc('hospitalops_partner_visit_page',{
+export async function loadPartnerVisitPage(workspace,{partner,from,to,page,signal}){
+ const request=client.rpc('hospitalops_partner_visit_page',{
   target_workspace:workspace.id,partner_name:partner,discharged_from:from,discharged_to:to,page_number:page
- }));
+ });
+ return unwrap(await (signal?request.abortSignal(signal):request));
 }
 export async function loadRfmSummary(workspace,{defaults,categories},partner=null){
  return unwrap(await client.rpc('hospitalops_rfm_summary',{
