@@ -110,10 +110,6 @@ export async function loadOverviewGroups(workspace){
 export async function loadPatientTotals(workspace){
  return unwrap(await client.rpc('hospitalops_patient_totals',{target_workspace:workspace.id,filters:{}}));
 }
-export async function loadPatientExportPage(workspace,filters,before,signal){
- const request=client.rpc('hospitalops_patient_export_page',{target_workspace:workspace.id,filters,before_id:before,page_size:1000});
- return unwrap(await (signal?request.abortSignal(signal):request));
-}
 
 export async function loadOrganizationPatients(workspace,onProgress=()=>{}){
  if(workspace.patientsReady)return workspace;
