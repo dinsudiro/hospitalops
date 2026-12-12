@@ -1,3 +1,4 @@
+import {createPartnerStatistics} from './runtut-partner-statistics.js?v=20261212-rust1';
 import {idleMilliseconds,createIdleGuard,installIdleGuard,mfaRequired,safeQrSource} from './runtut-security.js?v=20261210-security1';
 import {memoizeBounded,delayedTask} from './runtut-performance.js?v=20261209-smooth1';
 import {installRuntutUI} from './runtut-ui.js?v=20261210-patients1';
@@ -21,8 +22,8 @@ import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  mfaStatus, enrollMfa, verifyMfa, watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
- createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadOverviewGroups, loadFilteredPatientPage, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
-} from './supabase-client.js?v=20261212-filter2';
+ createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadOverviewGroups, loadPartnerStatistics, loadFilteredPatientPage, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
+} from './supabase-client.js?v=20261212-rust1';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -77,6 +78,7 @@ function button(label,action,ic='',primary=false){return '<button type="button" 
 function pill(s){return '<span class="pill '+(['Proposal','Negosiasi','Diproses'].includes(s)?'warn':['Terjadwal','Prospek','Kualifikasi'].includes(s)?'neutral':'')+'">'+esc(s)+'</span>'}
 function goto(id){
  if(!allowed(mod(id)))return;
+ if(page==='partners')partnerStatistics.release();
  if(page==='visuals'&&id!=='visuals')visuals.release?.();
  page=id;query='';statusFilter='';patientFilters={};
  document.querySelector('#sidebar').classList.remove('open');
@@ -508,6 +510,7 @@ async function fetchPatientList(workspace,pageNumber=1,filters={}){
  if(workspace.patientList===request)update();
 }
 let patientListSearchTimer;
+const partnerStatistics=createPartnerStatistics({load:loadPartnerStatistics,esc,formatError:authErrorMessage});
 function partnerProfilesFirst(workspace){
  const list=records('partners').map(profile=>'<tr><td>'+esc(profile.name)+'</td><td>'+esc(profile.type||'—')+
   '</td><td>'+esc(profile.accountPicName||profile.accountPicUsername||'—')+'</td><td>'+
@@ -516,8 +519,8 @@ function partnerProfilesFirst(workspace){
  return heading('Mitra B2B','',button('Tambah mitra','data-b2b="partner-new"','plus',true))+
   panel('Profil mitra tersimpan','',table(['Mitra','Kategori','PIC','Aksi'],list||
    '<tr><td colspan="4">Belum ada profil tersimpan.</td></tr>'))+
-  panel('Statistik kunjungan','','<p role="status">'+esc(status)+'</p>',
-   workspace.patientLoading?'':button(workspace.patientLoadError?'Coba lagi':'Muat statistik kunjungan','data-partner-load-visits="true"'));
+  panel('Statistik kunjungan','',partnerStatistics.view(workspace)+'<p role="status">'+esc(status)+'</p>',
+   workspace.patientLoading?'':button(workspace.patientLoadError?'Coba lagi':'Buka rincian lengkap','data-partner-load-visits="true"'));
 }
 function warmOverview(workspace){
  if(workspace.overviewLoading)return workspace.overviewLoading;
@@ -796,6 +799,12 @@ document.addEventListener('change',async e=>{
  }
 });
 document.addEventListener('submit',async e=>{
+ if(e.target.matches('[data-partner-statistics-form]')){
+  e.preventDefault();
+  const target=document.getElementById('rust-partner-statistics');
+  if(state.workspace&&target)void partnerStatistics.fetchPage(target,state.workspace,1,Object.fromEntries(new FormData(e.target)));
+  return;
+ }
  if(e.target.id==='patient-page-filters'){
   e.preventDefault();clearTimeout(patientListSearchTimer);
   void fetchPatientList(org(),1,Object.fromEntries(new FormData(e.target)));

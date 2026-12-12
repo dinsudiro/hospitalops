@@ -88,6 +88,11 @@ export async function loadFilteredPatientPage(workspace,page,filters,signal){
  const request=client.rpc('hospitalops_patient_filter_page',{target_workspace:workspace.id,page_number:page,filters});
  return unwrap(await (signal?request.abortSignal(signal):request));
 }
+export async function loadPartnerStatistics(workspace,{from,to,page}){
+ return unwrap(await client.rpc('hospitalops_partner_statistics',{
+  target_workspace:workspace.id,discharged_from:from,discharged_to:to,page_number:page
+ }));
+}
 export async function loadOverviewGroups(workspace){
  return unwrap(await client.rpc('hospitalops_overview_summary',{target_workspace:workspace.id}));
 }
