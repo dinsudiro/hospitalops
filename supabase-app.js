@@ -22,7 +22,7 @@ import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  mfaStatus, enrollMfa, verifyMfa, watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
- createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadPatientImportHistory, loadOverviewGroups, loadPatientTotals,loadPartnerStatistics, loadPartnerVisitPage, loadRfmSummary, loadFilteredPatientPage, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
+ createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadPatientImportHistory, loadOverviewGroups, loadPatientTotals, loadPatientExportPage, loadPartnerStatistics, loadPartnerVisitPage, loadRfmSummary, loadFilteredPatientPage, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
 } from './supabase-client.js?v=20261212-live8';
 
 const drawings={
