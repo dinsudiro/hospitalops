@@ -22,8 +22,8 @@ import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  mfaStatus, enrollMfa, verifyMfa, watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
- createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadOverviewGroups, loadPartnerStatistics, loadPartnerVisitPage, loadFilteredPatientPage, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
-} from './supabase-client.js?v=20261212-rust2';
+ createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadPatientImportHistory, loadOverviewGroups, loadPartnerStatistics, loadPartnerVisitPage, loadFilteredPatientPage, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
+} from './supabase-client.js?v=20261212-history1';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -85,7 +85,8 @@ function goto(id){
  if(['overview','pks','patients'].includes(id)&&!overviewReady())void warmOverview(org());
  render();
  if(id==='patients'&&!org().useCompletePatients&&!org().patientList)void fetchPatientList(org());
- if(patientPages.has(id)&&(id!=='patients'||org().useCompletePatients)&&!org().patientsReady&&!org().patientLoading)void warmPatients(org());
+ if(id==='patients'&&org().useCompletePatients)void warmCompletePatients(org());
+ else if(id!=='patients'&&patientPages.has(id)&&!org().patientsReady&&!org().patientLoading)void warmPatients(org());
  window.scrollTo(0,0);
 }
 function nav(id){return 'data-nav="'+esc(id)+'"'}
@@ -109,7 +110,7 @@ function render(){
   const views={'analysis-scope':analysisScope.view,ucc:growth.uccView,'b2b-insights':growth.rfmView,accounts:accountAdmin.view,overview,'my-workspace':workspace.view,'workspace-team':team.view,patients:patientData.view,directory:directory.view,'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
   if(page==='partners'&&!org().patientsReady){content.innerHTML=partnerProfilesFirst(org());applyAccess();return;}
   if(page==='patients'&&!org().useCompletePatients){content.innerHTML=patientListView(org());applyAccess();return;}
-  if(page!=='overview'&&patientPages.has(page)&&!org().patientsReady){content.innerHTML=heading(mod(page)[1],'')+'<section class="panel card" role="status"><p>'+esc(org().patientLoadError||org().patientProgress||'Memuat data pasien…')+'</p>'+ (org().patientLoadError?button('Coba lagi','data-patient-retry="true"'):'')+'</section>';return;}
+  if(patientPages.has(page)&&(!org().patientsReady||page==='patients'&&!org().importHistoryReady)){content.innerHTML=heading(mod(page)[1],'')+'<section class="panel card" role="status"><p>'+esc(org().patientLoadError||org().patientProgress||'Memuat data pasien…')+'</p>'+ (org().patientLoadError?button('Coba lagi','data-patient-retry="true"'):'')+'</section>';return;}
   content.innerHTML=(['overview','my-workspace','workspace-team','targets','partners','visuals','b2b-insights','ucc','analysis','report'].includes(page)?(org().patientsReady?analysisScope.banner(page==='visuals'&&visuals.includesExcluded()):''):'')+(views[page]||recordView)();applyAccess();
 }
 function heading(title,sub,actions='',tag=''){return '<div class="heading"><div>'+(tag?'<div class="eyebrow">'+esc(tag)+'</div>':'')+'<h1>'+esc(title)+'</h1><p class="sub">'+esc(sub)+'</p></div><div class="actions">'+actions+'</div></div>'}
@@ -543,6 +544,14 @@ async function refreshOverview(workspace){
   }
  }
 }
+async function warmCompletePatients(workspace){
+ workspace.patientLoadError='';
+ await warmPatients(workspace);
+ if(!workspace.patientsReady||state.workspace!==workspace)return;
+ try{await loadPatientImportHistory(workspace);}
+ catch(error){workspace.patientLoadError=authErrorMessage(error);}
+ if(state.workspace===workspace&&page==='patients')render();
+}
 function warmPatients(workspace){
  workspace.patientLoadError='';
  return loadOrganizationPatients(workspace,p=>{workspace.patientProgress='Memuat pasien '+p.loaded.toLocaleString('id-ID')+'…';if(state.workspace===workspace&&(patientPages.has(page)||page==='partners')&&!workspace.patientsReady){const status=document.querySelector('#content [role=status] p');if(status)status.textContent=workspace.patientProgress;}}).then(()=>{if(state.workspace===workspace){invalidateProjections();render();}}).catch(error=>{if(state.workspace===workspace){workspace.patientLoadError=authErrorMessage(error);render();}});
@@ -682,7 +691,7 @@ async function handleAccount(form,values){
 
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;if(working){if(b.dataset.uploadDiscard||b.dataset.uploadConfirmDiscard||b.dataset.uploadResume)toast('Proses sebelumnya masih berjalan. Tunggu hasilnya sebelum melanjutkan atau membatalkan antrean.');return;}
- if(b.dataset.patientFull){org().useCompletePatients=true;render();if(!org().patientsReady)void warmPatients(org());return;}
+ if(b.dataset.patientFull){org().useCompletePatients=true;render();void warmCompletePatients(org());return;}
  if(b.dataset.patientListPage||b.dataset.patientListRetry){
   const workspace=org(),list=workspace.patientList;
   if(list)void fetchPatientList(workspace,Number(b.dataset.patientListPage)||list.page,list.filters);
@@ -690,7 +699,7 @@ document.addEventListener('click',async e=>{
  }
  if(b.dataset.overviewRetry){void warmOverview(state.workspace);render();return;}
  if(b.dataset.partnerLoadVisits){if(state.workspace&&!state.workspace.patientLoading){void warmPatients(state.workspace);render();}return;}
- if(b.dataset.patientRetry){void warmPatients(state.workspace);return;}
+ if(b.dataset.patientRetry){if(page==='patients')void warmCompletePatients(state.workspace);else void warmPatients(state.workspace);return;}
  if(b.dataset.staff){await accountAdmin.click(b.dataset.staff);return;}
  if(b.dataset.openOrg||b.dataset.account){
   working=true;

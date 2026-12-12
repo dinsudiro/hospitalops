@@ -81,7 +81,7 @@ export async function loadOrganization(id,uid,attempt=0,{deferPatients=false}={}
   }
   const workspace={id,uid,name:member.workspace.name,role:member.role,data,baseline,patientsReady:false};
   workspace.uploadPending=await uploadQueue.meta(queueScope(workspace)).catch(()=>null);
-  if(!deferPatients)await loadOrganizationPatients(workspace);
+  if(!deferPatients){await loadOrganizationPatients(workspace);await loadPatientImportHistory(workspace);}
   return workspace;
 }
 export async function loadFilteredPatientPage(workspace,page,filters,signal){
@@ -108,6 +108,19 @@ export async function loadOrganizationPatients(workspace,onProgress=()=>{}){
  workspace.patientLoading=readPatientData(workspace,onProgress).then(()=>workspace).finally(()=>{workspace.patientLoading=null;});
  return workspace.patientLoading;
 }
+export async function loadPatientImportHistory(workspace){
+ if(workspace.importHistoryReady)return;
+ if(!workspace.importHistoryLoading){
+  workspace.importHistoryLoading=(async()=>{
+   const entries=unwrap(await client.from('hospitalops_entries').select('entry_id,payload,version')
+    .eq('workspace_id',workspace.id).like('entry_id','record~patient-imports~%').order('entry_id'));
+   workspace.data.records['patient-imports']=entries.map(entry=>entry.payload);
+   for(const entry of entries)workspace.baseline.set(entry.entry_id,entry.version);
+   workspace.importHistoryReady=true;
+  })().finally(()=>{workspace.importHistoryLoading=null;});
+ }
+ await workspace.importHistoryLoading;
+}
 async function readPatientData(workspace,onProgress,attempt=0){
  const {id}=workspace,data=emptyData(),baseline=new Map();
  const revision=()=>client.from('hospitalops_entries').select('version').eq('workspace_id',id).eq('entry_id','system~patient-row-revision').maybeSingle().then(unwrap);
@@ -127,8 +140,6 @@ async function readPatientData(workspace,onProgress,attempt=0){
   const values=[];let entityAfter=null;
   for(;;){let q=client.from('hospitalops_patient_values').select('entity_key,field_values,details,version').eq('workspace_id',id).order('entity_key').limit(500);if(entityAfter!==null)q=q.gt('entity_key',entityAfter);const list=unwrap(await q);for(const record of list){values.push(valueRow(record));baseline.set('value~'+record.entity_key,record.version);}if(list.length<500)break;entityAfter=list.at(-1).entity_key;}
   data.records['patient-extra-buckets']=bucketRows(values,'extra-');
-  const imports=unwrap(await client.from('hospitalops_entries').select('entry_id,payload,version').eq('workspace_id',id).like('entry_id','record~patient-imports~%'));
-  for(const item of imports){(data.records['patient-imports']??=[]).push(item.payload);baseline.set(item.entry_id,item.version);}
   if(((await revision())?.version||0)!==startRevision){if(attempt<1)return readPatientData(workspace,onProgress,attempt+1);throw Error('Data pasien sedang diperbarui. Buka ulang organisasi setelah upload selesai.');}
   Object.assign(workspace.data.records,data.records);for(const [key,version] of baseline)workspace.baseline.set(key,version);
   workspace.patientsReady=true;
