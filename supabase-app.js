@@ -85,7 +85,7 @@ function goto(id){
  if(['overview','pks','patients'].includes(id)&&!overviewReady())void warmOverview(org());
  render();
  if(id==='patients'&&!org().useCompletePatients&&(!org().patientList||Date.now()-org().patientList.receivedAt>60000))void fetchPatientList(org());
- if(patientPages.has(id)&&(id!=='patients'||org().useCompletePatients)&&!org().patientsReady&&!org().patientLoading)void warmPatients(org());
+ if(patientPages.has(id)&&(id!=='patients'||org().useCompletePatients)&&!org().patientsReady&&!org().patientLoading&&!org().patientLoadError)void warmPatients(org());
  window.scrollTo(0,0);
 }
 function nav(id){return 'data-nav="'+esc(id)+'"'}
@@ -590,7 +590,9 @@ async function openOrganization(id){
   if(canAdmin())reset();else goto('my-workspace');
 
 }
-async function refreshAccount(user){
+async function refreshAccount(user,{force=false}={}){
+  // Same signed-in user with a workspace already open: keep loaded patient data instead of rebuilding it.
+  if(!force&&user&&currentUser?.id===user.id&&state.workspace)return;
   currentUser=user;idleGuard.reset();
   clearWorkspace();
   if(!user&&authMode==='recovery')accountMessage='Sesi pemulihan berakhir. Silakan masuk atau minta tautan baru.';
@@ -641,7 +643,7 @@ function accountAction(action){
   if(action==='copy-uid'){return navigator.clipboard.writeText(currentUser.uid).then(()=>toast('ID akun tersalin.'),()=>toast('Salin ID akun yang ditampilkan secara manual.'));}
   if(action==='link-pic'){if(!['owner','manager','director'].includes(state.workspace?.role))return;modal.close();goto('workspace-team');team.click({team:'tab',teamId:'members'});return;}
   if(['login','register','password','resend'].includes(action)){accountEmail=gate.querySelector('[name="email"]')?.value||accountEmail;accountMessage='';accountView(action);return;}
-  if(action==='retry')return refreshAccount(currentUser);
+  if(action==='retry')return refreshAccount(currentUser,{force:true});
   if(action==='create'){
     show('Buat organisasi',form('create-org',label('Nama organisasi / rumah sakit',input('name','','text','required maxlength="60"')),'Buat organisasi'));
     return;
@@ -661,7 +663,7 @@ function workspaceSettings(){
 
 async function handleAccount(form,values){
   const kind=form.dataset.form;
-  if(kind==='security-mfa'){if(!securityFactorId)throw Error('Buka ulang pengaturan autentikator.');await verifyMfa(securityFactorId,values.code);securityFactorId='';modal.close();await refreshAccount(currentUser);return;}
+  if(kind==='security-mfa'){if(!securityFactorId)throw Error('Buka ulang pengaturan autentikator.');await verifyMfa(securityFactorId,values.code);securityFactorId='';modal.close();await refreshAccount(currentUser,{force:true});return;}
   if(kind==='create-staff'){await accountAdmin.create(values);const id=state.workspace.id;modal.close();await openOrganization(id);goto('accounts');toast('Akun staf dibuat. Staf wajib mengganti password saat masuk pertama.');return;}
   if(['login','register','password','resend','recovery','setup-password'].includes(kind)){
     const v=validateAuthForm(kind==='setup-password'?'recovery':kind,values);if(v.email)accountEmail=v.email;
