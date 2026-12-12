@@ -1,4 +1,4 @@
-import {createPartnerStatistics} from './runtut-partner-statistics.js?v=20261212-rust2c';
+import {createPartnerStatistics} from './runtut-partner-statistics.js?v=20261212-responsive';
 import {idleMilliseconds,createIdleGuard,installIdleGuard,mfaRequired,safeQrSource} from './runtut-security.js?v=20261210-security1';
 import {memoizeBounded,delayedTask} from './runtut-performance.js?v=20261209-smooth1';
 import {installRuntutUI} from './runtut-ui.js?v=20261210-patients1';
@@ -23,7 +23,7 @@ import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  mfaStatus, enrollMfa, verifyMfa, watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
  createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadPatientImportHistory, loadOverviewGroups, loadPatientTotals, loadPartnerStatistics, loadPartnerVisitPage, loadRfmSummary, loadFilteredPatientPage, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
-} from './supabase-client.js?v=20261212-live9';
+} from './supabase-client.js?v=20261212-responsive';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -109,7 +109,9 @@ function render(){
    return;
   }
   const views={'analysis-scope':analysisScope.view,ucc:growth.uccView,'b2b-insights':growth.rfmView,accounts:accountAdmin.view,overview,'my-workspace':workspace.view,'workspace-team':team.view,patients:patientData.view,directory:directory.view,'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
-  if(page==='partners'&&(!org().useCompletePartners||!org().patientsReady)){content.innerHTML=partnerProfilesFirst(org());applyAccess();return;}
+  if(page==='partners'&&(!org().useCompletePartners||!org().patientsReady)){content.innerHTML=partnerProfilesFirst(org());applyAccess();
+   const root=content.querySelector('#rust-partner-statistics');
+   void partnerStatistics.open(root,org());return;}
   if(page==='patients'&&(!org().useCompletePatients||!org().patientsReady)){content.innerHTML=patientListView(org());applyAccess();return;}
   if(patientPages.has(page)&&!org().patientsReady){content.innerHTML=heading(mod(page)[1],'')+'<section class="panel card" role="status"><p>'+esc(org().patientLoadError||org().patientProgress||'Memuat data pasien…')+'</p>'+ (org().patientLoadError?button('Coba lagi','data-patient-retry="true"'):'')+(location.search.includes('debug=1')?'<small style="word-break:break-all">'+esc(org().warmTrace||'(tanpa pemanggil)')+'</small>':'')+'</section>';return;}
   content.innerHTML=(['overview','my-workspace','workspace-team','targets','partners','visuals','b2b-insights','ucc','analysis','report'].includes(page)?(org().patientsReady?analysisScope.banner(page==='visuals'&&visuals.includesExcluded()):''):'')+(views[page]||recordView)();applyAccess();
@@ -491,21 +493,25 @@ function fullLoadStatus(workspace){
   '<small>Daftar kunjungan tetap bisa dipakai selama proses ini.</small>'+
   (workspace.patientLoadError?button('Coba lagi','data-patient-retry="true"'):'')+'</section>';
 }
-function patientListView(workspace){
- const state=workspace.patientList;
- const actions=(workspace.uploadPending?button('Lanjutkan upload tertunda','data-upload-resume="true"'):'')+
-  button('Pengelolaan lengkap','data-patient-full="true"');
- const body=state?.error?'<p role="alert">'+esc(state.error)+'</p>'+button('Coba lagi','data-patient-list-retry="true"'):
-  state?.rows?'<div class="pt-results"><div class="pt-patient-list">'+state.rows.map(row=>
+function patientListResults(state){
+ const displayed=state?.rows?state:state?.displayed;
+ const status=state?.error?'<p role="alert">'+esc(state.error)+'</p>'+button('Coba lagi','data-patient-list-retry="true"'):
+  state?.pending||!state?'<p role="status">'+(displayed?'Memperbarui kunjungan…':'Memuat kunjungan…')+'</p>':'';
+ return status+(displayed?.rows?'<div class="pt-results"><div class="pt-patient-list">'+displayed.rows.map(row=>
    '<div class="pt-visit"><span><strong>'+esc(row.patient_name||'—')+'</strong><br><small>'+
    esc([row.mrn,row.registration,row.unit,row.payer_name].filter(Boolean).join(' · '))+
    '</small></span><span class="pt-list-value"><time>'+esc(fmt(row.discharged_on))+'</time>'+
    '<strong>'+esc(row.revenue==null?'—':money(row.revenue))+'</strong></span></div>').join('')+
-   (!state.rows.length?'<p>Tidak ada kunjungan yang sesuai.</p>':'')+'</div></div>'+
-   '<div class="pt-pagination"><span>Halaman '+num(state.page)+'</span><div>'+
-   (state.page>1?button('Sebelumnya','data-patient-list-page="'+(state.page-1)+'"'):'')+
-   (state.more?button('Berikutnya','data-patient-list-page="'+(state.page+1)+'"'):'')+'</div></div>':
-   '<p role="status">Memuat halaman kunjungan…</p>';
+   (!displayed.rows.length?'<p>Tidak ada kunjungan yang sesuai.</p>':'')+'</div></div>'+
+   '<div class="pt-pagination"><span>Halaman '+num(displayed.page)+'</span><div>'+
+   (!state.pending&&!state.error&&displayed.page>1?button('Sebelumnya','data-patient-list-page="'+(displayed.page-1)+'"'):'')+
+   (!state.pending&&!state.error&&displayed.more?button('Berikutnya','data-patient-list-page="'+(displayed.page+1)+'"'):'')+'</div></div>':
+   '');
+}
+function patientListView(workspace){
+ const state=workspace.patientList;
+ const actions=(workspace.uploadPending?button('Lanjutkan upload tertunda','data-upload-resume="true"'):'')+
+  button('Pengelolaan lengkap','data-patient-full="true"');
  const filters=state?.filters||defaultPatientFilters();
  const field=(name,label,values)=>'<label>'+esc(label)+'<select name="'+name+'">'+options([['','Semua'],...values],filters[name]||'')+'</select></label>';
  const groups=workspace.overviewGroups||[];
@@ -522,7 +528,7 @@ function patientListView(workspace){
   '<label>Sampai<input type="date" name="to" value="'+esc(filters.to||'')+'"></label>'+
   field('quality','Kualitas data',[['revenue','Tanpa pendapatan']])+'</div>'+
   '</div></details><button type="submit" class="btn">Terapkan</button></form>'+
-  '<div id="patient-list-body">'+body+'</div></section></div>';
+  '<div id="patient-list-body">'+patientListResults(state)+'</div></section></div>';
 }
 function defaultPatientFilters(){
  const to=currentDate();
@@ -536,18 +542,18 @@ async function fetchPatientList(workspace,pageNumber=1,filters=defaultPatientFil
  const cursors=previous?.filterKey===filterKey?[...previous.cursors]:[null];
  const before=cursors[pageNumber-1];
  if(before===undefined)return;
- const request={page:pageNumber,filters,filterKey,cursors,pending:true,receivedAt:0,controller:new AbortController()};
+ const displayed=previous?.rows?{rows:previous.rows,page:previous.page,more:previous.more}:previous?.displayed;
+ const request={page:pageNumber,filters,filterKey,cursors,displayed,pending:true,receivedAt:0,controller:new AbortController()};
  workspace.patientList=request;
  const update=()=>{
   if(state.workspace!==workspace||page!=='patients'||document.getElementById('patient-list-body')===null)return;
-  const template=document.createElement('template');
-  template.innerHTML=patientListView(workspace);
-  document.getElementById('patient-list-body').replaceChildren(...template.content.querySelector('#patient-list-body').childNodes);
+  document.getElementById('patient-list-body').innerHTML=patientListResults(workspace.patientList);
  };
  update();
  try{
   if(filters.from&&filters.to&&filters.from>filters.to)throw Error('Tanggal sampai harus sama dengan atau setelah tanggal dari.');
   Object.assign(request,await loadFilteredPatientPage(workspace,before,filters,request.controller.signal));
+  delete request.displayed;
   request.receivedAt=Date.now();
   request.cursors.length=pageNumber;
   if(request.more&&request.next_cursor)request.cursors.push(request.next_cursor);

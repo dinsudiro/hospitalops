@@ -3,6 +3,7 @@ export function createPartnerStatistics({ load, loadVisits, esc, formatError }) 
  let mounted;
  let epoch = 0;
  let wasm;
+ let active;
 
  const jakartaDay = () => new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit'
@@ -27,27 +28,31 @@ export function createPartnerStatistics({ load, loadVisits, esc, formatError }) 
 
  function release() {
   epoch++;
+  active?.abort();
+  active=null;
   mounted?.destroy();
   mounted = null;
  }
 
  async function fetchPage(root, workspace, page, dates, partner = null, returnPage = 1) {
-  release();
-  const request = epoch;
+  active?.abort();
+  active = new AbortController();
+  const signal=active.signal;
+  const request = ++epoch;
   Object.assign(state(workspace), dates);
   if (dates.from > dates.to) {
-   root.textContent = 'Tanggal sampai harus sama dengan atau setelah tanggal mulai.';
+   showStatus(root,'Tanggal sampai harus sama dengan atau setelah tanggal mulai.');
    return;
   }
-  root.textContent = 'Menghitung statistik di Supabase…';
+  showStatus(root,'Memuat statistik…');
   try {
    wasm ??= import('./runtut_partners.js?v=20261212-rust2').then(async module => {
     await module.default({module_or_path:new URL('./runtut_partners_bg.wasm?v=20261212-rust2',import.meta.url)});
     return module;
    }).catch(error => { wasm = null; throw error; });
    const responseRequest = partner
-    ? loadVisits(workspace, { ...dates, partner, page })
-    : load(workspace, { ...dates, page });
+    ? loadVisits(workspace, { ...dates, partner, page, signal })
+    : load(workspace, { ...dates, page, signal });
    const [module, response] = await Promise.all([wasm, responseRequest]);
    if (!root.isConnected || request !== epoch) return;
    const container = document.createElement('div');
@@ -63,6 +68,8 @@ export function createPartnerStatistics({ load, loadVisits, esc, formatError }) 
     button.addEventListener('click', () => void fetchPage(root, workspace, next, dates, partner, returnPage));
     navigation.append(button);
    }
+   mounted?.destroy();
+   mounted=null;
    if (partner) {
     const back = document.createElement('button');
     back.type = 'button';
@@ -82,9 +89,28 @@ export function createPartnerStatistics({ load, loadVisits, esc, formatError }) 
     mounted = module.mount_partner_statistics(container, response);
    }
   } catch (error) {
-   if (root.isConnected && request === epoch) root.textContent = formatError(error);
+   if (root.isConnected && request === epoch) {
+    const status=showStatus(root,formatError(error));
+    const retry=document.createElement('button');
+    retry.type='button';
+    retry.className='btn';
+    retry.textContent='Coba lagi';
+    retry.addEventListener('click',()=>void fetchPage(root,workspace,page,dates,partner,returnPage));
+    status.append(' ',retry);
+   }
   }
  }
 
- return { view, release, fetchPage };
+ function showStatus(root,message){
+  let status=root.querySelector('[role=status]');
+  if(!status){
+   status=document.createElement('p');
+   status.setAttribute('role','status');
+   root.prepend(status);
+  }
+  status.textContent=message;
+  return status;
+ }
+
+ return { view, release, fetchPage, open:(root,workspace)=>fetchPage(root,workspace,1,{...state(workspace)}) };
 }

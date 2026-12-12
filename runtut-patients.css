@@ -8,3 +8,12 @@
 @media(max-width:360px){.pt-list{padding:0 10px}.pt-list-person>strong{font-size:14px}.pt-list-value>strong{font-size:12px}.pt-visit>span:last-child{display:none}.pt-filter-grid{grid-template-columns:1fr}.pt-pagination>div>span{display:none}}
 
 .pt-metrics strong.pt-metric-short{display:none}@media(max-width:760px){.pt-metrics strong.pt-metric-full{display:none}.pt-metrics strong.pt-metric-short{display:block}}
+
+#patient-list-body [role="status"] { margin: 0 0 12px; }
+@media (max-width: 600px) {
+ .pt-page > .heading { flex-wrap: wrap; }
+ .pt-visit { min-width: 0; }
+ .pt-visit > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+ .pt-pagination .btn, [data-partner-statistics-form] .btn { min-height: 44px; }
+ #rust-partner-statistics { min-width: 0; overflow-x: auto; }
+}
