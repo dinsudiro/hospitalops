@@ -113,10 +113,10 @@ export async function loadPatientTotals(workspace){
  return unwrap(await client.rpc('hospitalops_patient_totals',{target_workspace:workspace.id,filters:{}}));
 }
 
-export async function loadOrganizationPatients(workspace,onProgress=()=>{}){
+export async function loadOrganizationPatients(workspace,onProgress=()=>{},signal){
  if(workspace.patientsReady)return workspace;
  if(workspace.patientLoading)return workspace.patientLoading;
- workspace.patientLoading=readPatientData(workspace,onProgress).then(()=>workspace).finally(()=>{workspace.patientLoading=null;});
+ workspace.patientLoading=readPatientData(workspace,onProgress,signal).then(()=>workspace).finally(()=>{workspace.patientLoading=null;});
  return workspace.patientLoading;
 }
 export async function loadPatientImportHistory(workspace){
@@ -132,16 +132,22 @@ export async function loadPatientImportHistory(workspace){
  }
  await workspace.importHistoryLoading;
 }
-async function readPatientData(workspace,onProgress,attempt=0){
+async function readPatientData(workspace,onProgress,signal,attempt=0){
  const {id}=workspace,data=emptyData(),baseline=new Map();
- const revision=()=>client.from('hospitalops_entries').select('version').eq('workspace_id',id).eq('entry_id','system~patient-row-revision').maybeSingle().then(unwrap);
+ const read=async request=>{
+  signal?.throwIfAborted();
+  const result=await (signal?request.abortSignal(signal):request);
+  signal?.throwIfAborted();
+  return unwrap(result);
+ };
+ const revision=()=>read(client.from('hospitalops_entries').select('version').eq('workspace_id',id).eq('entry_id','system~patient-row-revision').maybeSingle());
  const startRevision=(await revision())?.version||0;
   const visits=[],pageSize=1000,visitSelect=['version','source_length',...visitFields].join(',');
   let afterId=null;
   for(;;){
    let request=client.from('hospitalops_patient_visits').select('id,'+visitSelect).eq('workspace_id',id).order('id').limit(pageSize);
    if(afterId!==null)request=request.gt('id',afterId);
-   const list=unwrap(await request);
+   const list=await read(request);
    for(const record of list){const row=visitRow(record);visits.push(row);baseline.set(visitEntry(row),record.version);}
    onProgress({loaded:visits.length});
    if(list.length<pageSize)break;
@@ -149,9 +155,9 @@ async function readPatientData(workspace,onProgress,attempt=0){
   }
   data.records['patient-buckets']=bucketRows(visits);
   const values=[];let entityAfter=null;
-  for(;;){let q=client.from('hospitalops_patient_values').select('entity_key,field_values,details,version').eq('workspace_id',id).order('entity_key').limit(500);if(entityAfter!==null)q=q.gt('entity_key',entityAfter);const list=unwrap(await q);for(const record of list){values.push(valueRow(record));baseline.set('value~'+record.entity_key,record.version);}if(list.length<500)break;entityAfter=list.at(-1).entity_key;}
+  for(;;){let q=client.from('hospitalops_patient_values').select('entity_key,field_values,details,version').eq('workspace_id',id).order('entity_key').limit(500);if(entityAfter!==null)q=q.gt('entity_key',entityAfter);const list=await read(q);for(const record of list){values.push(valueRow(record));baseline.set('value~'+record.entity_key,record.version);}if(list.length<500)break;entityAfter=list.at(-1).entity_key;}
   data.records['patient-extra-buckets']=bucketRows(values,'extra-');
-  if(((await revision())?.version||0)!==startRevision){if(attempt<1)return readPatientData(workspace,onProgress,attempt+1);throw Error('Data pasien sedang diperbarui. Buka ulang organisasi setelah upload selesai.');}
+  if(((await revision())?.version||0)!==startRevision){if(attempt<1)return readPatientData(workspace,onProgress,signal,attempt+1);throw Error('Data pasien sedang diperbarui. Buka ulang organisasi setelah upload selesai.');}
   Object.assign(workspace.data.records,data.records);for(const [key,version] of baseline)workspace.baseline.set(key,version);
   workspace.patientsReady=true;
 }
