@@ -105,6 +105,7 @@ function render(){
    return;
   }
   const views={'analysis-scope':analysisScope.view,ucc:growth.uccView,'b2b-insights':growth.rfmView,accounts:accountAdmin.view,overview,'my-workspace':workspace.view,'workspace-team':team.view,patients:patientData.view,directory:directory.view,'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
+  if(page==='partners'&&!org().patientsReady){content.innerHTML=partnerProfilesFirst(org());applyAccess();return;}
   if(page==='patients'&&!org().useCompletePatients){content.innerHTML=patientListView(org());applyAccess();return;}
   if(page!=='overview'&&patientPages.has(page)&&!org().patientsReady){content.innerHTML=heading(mod(page)[1],'')+'<section class="panel card" role="status"><p>'+esc(org().patientLoadError||org().patientProgress||'Memuat data pasien…')+'</p>'+ (org().patientLoadError?button('Coba lagi','data-patient-retry="true"'):'')+'</section>';return;}
   content.innerHTML=(['overview','my-workspace','workspace-team','targets','partners','visuals','b2b-insights','ucc','analysis','report'].includes(page)?(org().patientsReady?analysisScope.banner(page==='visuals'&&visuals.includesExcluded()):''):'')+(views[page]||recordView)();applyAccess();
@@ -454,7 +455,7 @@ function accountView(mode){
 }
 function cloudError(error){const message=authErrorMessage(error),target=modal.open?modal.querySelector('#cloudError'):gate.querySelector('#accountError');if(target&&(!gate.hidden||modal.open)){target.textContent=message;return;}if(shell.hidden){gate.innerHTML='<h1>runtut</h1><p role="alert">'+esc(message)+'</p>'+button('Coba lagi','data-account="retry"')+button('Kembali ke login','data-account="login"');}else toast(message);}
 function clearWorkspace(){visuals.release?.();invalidateProjections();document.body.dataset.access='';state={org:null,orgs:[],workspace:null};modal.close();for(const id of ['sidebar','topbar','content'])document.getElementById(id).replaceChildren();}
-const patientPages=new Set(['patients','my-workspace','workspace-team','targets','visuals','partners','directory','analysis-scope','b2b-insights','ucc']);
+const patientPages=new Set(['patients','my-workspace','workspace-team','targets','visuals','directory','analysis-scope','b2b-insights','ucc']);
 function patientListView(workspace){
  const state=workspace.patientList;
  const actions=(workspace.uploadPending?button('Lanjutkan upload tertunda','data-upload-resume="true"'):'')+
@@ -507,6 +508,17 @@ async function fetchPatientList(workspace,pageNumber=1,filters={}){
  if(workspace.patientList===request)update();
 }
 let patientListSearchTimer;
+function partnerProfilesFirst(workspace){
+ const list=records('partners').map(profile=>'<tr><td>'+esc(profile.name)+'</td><td>'+esc(profile.type||'—')+
+  '</td><td>'+esc(profile.accountPicName||profile.accountPicUsername||'—')+'</td><td>'+
+  button('Ubah profil','data-partner-patients="profile" data-profile-id="'+esc(profile.id)+'"')+'</td></tr>').join('');
+ const status=workspace.patientLoadError||workspace.patientProgress||'Statistik kunjungan dan pendapatan tersedia setelah data kunjungan dimuat.';
+ return heading('Mitra B2B','',button('Tambah mitra','data-b2b="partner-new"','plus',true))+
+  panel('Profil mitra tersimpan','',table(['Mitra','Kategori','PIC','Aksi'],list||
+   '<tr><td colspan="4">Belum ada profil tersimpan.</td></tr>'))+
+  panel('Statistik kunjungan','','<p role="status">'+esc(status)+'</p>',
+   workspace.patientLoading?'':button(workspace.patientLoadError?'Coba lagi':'Muat statistik kunjungan','data-partner-load-visits="true"'));
+}
 function warmOverview(workspace){
  if(workspace.overviewLoading)return workspace.overviewLoading;
  workspace.overviewLoading=refreshOverview(workspace).finally(()=>{workspace.overviewLoading=null;});
@@ -530,7 +542,7 @@ async function refreshOverview(workspace){
 }
 function warmPatients(workspace){
  workspace.patientLoadError='';
- return loadOrganizationPatients(workspace,p=>{workspace.patientProgress='Memuat pasien '+p.loaded.toLocaleString('id-ID')+'…';if(state.workspace===workspace&&patientPages.has(page)&&!workspace.patientsReady){const status=document.querySelector('#content [role=status] p');if(status)status.textContent=workspace.patientProgress;}}).then(()=>{if(state.workspace===workspace){invalidateProjections();render();}}).catch(error=>{if(state.workspace===workspace){workspace.patientLoadError=authErrorMessage(error);render();}});
+ return loadOrganizationPatients(workspace,p=>{workspace.patientProgress='Memuat pasien '+p.loaded.toLocaleString('id-ID')+'…';if(state.workspace===workspace&&(patientPages.has(page)||page==='partners')&&!workspace.patientsReady){const status=document.querySelector('#content [role=status] p');if(status)status.textContent=workspace.patientProgress;}}).then(()=>{if(state.workspace===workspace){invalidateProjections();render();}}).catch(error=>{if(state.workspace===workspace){workspace.patientLoadError=authErrorMessage(error);render();}});
 }
 const lastWorkspaceKey='hospitalops-last-workspace';
 function rememberWorkspace(){
@@ -674,6 +686,7 @@ document.addEventListener('click',async e=>{
   return;
  }
  if(b.dataset.overviewRetry){void warmOverview(state.workspace);render();return;}
+ if(b.dataset.partnerLoadVisits){if(state.workspace&&!state.workspace.patientLoading){void warmPatients(state.workspace);render();}return;}
  if(b.dataset.patientRetry){void warmPatients(state.workspace);return;}
  if(b.dataset.staff){await accountAdmin.click(b.dataset.staff);return;}
  if(b.dataset.openOrg||b.dataset.account){
