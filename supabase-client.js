@@ -60,6 +60,7 @@ function emptyData() {
 export async function loadOrganization(id,uid,attempt=0,{deferPatients=false}={}) {
   const member=await membership(uid,id);
   if(!member?.workspace)throw new Error('Akses organisasi belum tersedia.');
+  const pendingUpload=uploadQueue.meta(uid+':'+id).catch(()=>null);
   const data=emptyData(),baseline=new Map();
   let after=null;
   for(;;){
@@ -80,12 +81,12 @@ export async function loadOrganization(id,uid,attempt=0,{deferPatients=false}={}
     after=items.at(-1).entry_id;
   }
   const workspace={id,uid,name:member.workspace.name,role:member.role,data,baseline,patientsReady:false};
-  workspace.uploadPending=await uploadQueue.meta(queueScope(workspace)).catch(()=>null);
+  workspace.uploadPending=await pendingUpload;
   if(!deferPatients){await loadOrganizationPatients(workspace);await loadPatientImportHistory(workspace);}
   return workspace;
 }
-export async function loadFilteredPatientPage(workspace,page,filters,signal){
- const request=client.rpc('hospitalops_patient_filter_page',{target_workspace:workspace.id,page_number:page,filters});
+export async function loadFilteredPatientPage(workspace,before,filters,signal){
+ const request=client.rpc('hospitalops_patient_cursor_page',{target_workspace:workspace.id,before_id:before,filters});
  return unwrap(await (signal?request.abortSignal(signal):request));
 }
 export async function loadPartnerStatistics(workspace,{from,to,page}){
@@ -180,6 +181,7 @@ export async function saveChanges(workspace,before,{resumable=false,onProgress=(
     throw Object.assign(new Error('Data ini berubah di sesi lain. Buka ulang workspace lalu coba lagi.'),{code:'hospitalops/conflict'});
   }
   unwrap(result);
+  workspace.patientList=null;
   for(const change of changes){
     if(change.action==='delete')workspace.baseline.delete(change.id);
     else workspace.baseline.set(change.id,(change.version??0)+1);
@@ -248,6 +250,14 @@ export async function discardPatientUpload(workspace,options={}){
  workspace.uploadPending=null;return result;
 }
 
-export async function mfaStatus(){const level=unwrap(await client.auth.mfa.getAuthenticatorAssuranceLevel()),factors=unwrap(await client.auth.mfa.listFactors());return {...level,factors:(factors.totp||[]).filter(f=>f.status==='verified')};}
+export async function mfaStatus(verifiedUser){
+ const level=unwrap(await client.auth.mfa.getAuthenticatorAssuranceLevel());
+ if(Array.isArray(verifiedUser?.factors)){
+  const verified=verifiedUser.factors.filter(f=>f.status==='verified');
+  return {...level,nextLevel:verified.length?'aal2':level.nextLevel,factors:verified.filter(f=>f.factor_type==='totp')};
+ }
+ const factors=unwrap(await client.auth.mfa.listFactors());
+ return {...level,factors:(factors.totp||[]).filter(f=>f.status==='verified')};
+}
 export async function enrollMfa(){return unwrap(await client.auth.mfa.enroll({factorType:'totp',friendlyName:'runtut '+new Date().toISOString().slice(0,19)}));}
 export async function verifyMfa(factorId,code){if(!/^\d{6}$/.test(String(code||'').trim()))throw Error('Masukkan 6 digit kode autentikator.');return unwrap(await client.auth.mfa.challengeAndVerify({factorId,code:String(code).trim()}));}

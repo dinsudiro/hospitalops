@@ -23,7 +23,7 @@ import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  mfaStatus, enrollMfa, verifyMfa, watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
  createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadPatientImportHistory, loadOverviewGroups, loadPartnerStatistics, loadPartnerVisitPage, loadFilteredPatientPage, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
-} from './supabase-client.js?v=20261212-history2';
+} from './supabase-client.js?v=20261212-flow1';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -84,7 +84,7 @@ function goto(id){
  document.querySelector('#sidebar').classList.remove('open');
  if(['overview','pks','patients'].includes(id)&&!overviewReady())void warmOverview(org());
  render();
- if(id==='patients'&&!org().useCompletePatients&&!org().patientList)void fetchPatientList(org());
+ if(id==='patients'&&!org().useCompletePatients&&(!org().patientList||Date.now()-org().patientList.receivedAt>60000))void fetchPatientList(org());
  if(patientPages.has(id)&&(id!=='patients'||org().useCompletePatients)&&!org().patientsReady&&!org().patientLoading)void warmPatients(org());
  window.scrollTo(0,0);
 }
@@ -473,7 +473,7 @@ function patientListView(workspace){
    (state.page>1?button('Sebelumnya','data-patient-list-page="'+(state.page-1)+'"'):'')+
    (state.more?button('Berikutnya','data-patient-list-page="'+(state.page+1)+'"'):'')+'</div></div>':
    '<p role="status">Memuat halaman kunjungan…</p>';
- const filters=state?.filters||{};
+ const filters=state?.filters||defaultPatientFilters();
  const field=(name,label,values)=>'<label>'+esc(label)+'<select name="'+name+'">'+options([['','Semua'],...values],filters[name]||'')+'</select></label>';
  const groups=workspace.overviewGroups||[];
  const choices=values=>[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id'));
@@ -491,9 +491,19 @@ function patientListView(workspace){
   '</div></details><button type="submit" class="btn">Terapkan</button></form>'+
   '<div id="patient-list-body">'+body+'</div></section></div>';
 }
-async function fetchPatientList(workspace,pageNumber=1,filters={}){
- workspace.patientList?.controller?.abort();
- const request={page:pageNumber,filters,controller:new AbortController()};
+function defaultPatientFilters(){
+ const to=currentDate();
+ return {basis:'discharged',from:to.slice(0,7)+'-01',to};
+}
+async function fetchPatientList(workspace,pageNumber=1,filters=defaultPatientFilters()){
+ const previous=workspace.patientList;
+ const filterKey=JSON.stringify(Object.entries(filters).filter(([,v])=>v).sort(([a],[b])=>a.localeCompare(b)));
+ if(previous?.pending&&previous.page===pageNumber&&previous.filterKey===filterKey)return;
+ previous?.controller?.abort();
+ const cursors=previous?.filterKey===filterKey?[...previous.cursors]:[null];
+ const before=cursors[pageNumber-1];
+ if(before===undefined)return;
+ const request={page:pageNumber,filters,filterKey,cursors,pending:true,receivedAt:0,controller:new AbortController()};
  workspace.patientList=request;
  const update=()=>{
   if(state.workspace!==workspace||page!=='patients'||document.getElementById('patient-list-body')===null)return;
@@ -504,9 +514,13 @@ async function fetchPatientList(workspace,pageNumber=1,filters={}){
  update();
  try{
   if(filters.from&&filters.to&&filters.from>filters.to)throw Error('Tanggal sampai harus sama dengan atau setelah tanggal dari.');
-  Object.assign(request,await loadFilteredPatientPage(workspace,pageNumber,filters,request.controller.signal));
+  Object.assign(request,await loadFilteredPatientPage(workspace,before,filters,request.controller.signal));
+  request.receivedAt=Date.now();
+  request.cursors.length=pageNumber;
+  if(request.more&&request.next_cursor)request.cursors.push(request.next_cursor);
  }
  catch(error){request.error=authErrorMessage(error);}
+ request.pending=false;
  if(workspace.patientList===request)update();
 }
 let patientListSearchTimer;
@@ -584,7 +598,7 @@ async function refreshAccount(user){
   if(user?.app_metadata?.hospitalops_password_pending){accountView('setup');return;}
   if(!user){forgetWorkspace();if(startupAuthIssue){cloudError(startupAuthIssue);startupAuthIssue=null;}return;}
   try{
-    const assurance=await mfaStatus();
+    const assurance=await mfaStatus(user);
     if(currentUser!==user)return;
     if(mfaRequired(assurance)){securityFactorId=assurance.factors[0]?.id||'';accountView('mfa');return;}
     const organizations=await listOrganizations(user.uid);
