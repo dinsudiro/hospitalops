@@ -107,6 +107,9 @@ export async function loadRfmSummary(workspace,{defaults,categories},partner=nul
 export async function loadOverviewGroups(workspace){
  return unwrap(await client.rpc('hospitalops_overview_summary',{target_workspace:workspace.id}));
 }
+export async function loadPatientTotals(workspace){
+ return unwrap(await client.rpc('hospitalops_patient_totals',{target_workspace:workspace.id,filters:{}}));
+}
 
 export async function loadOrganizationPatients(workspace,onProgress=()=>{}){
  if(workspace.patientsReady)return workspace;
