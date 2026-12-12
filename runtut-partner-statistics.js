@@ -42,7 +42,7 @@ export function createPartnerStatistics({ load, loadVisits, esc, formatError }) 
   root.textContent = 'Menghitung statistik di Supabase…';
   try {
    wasm ??= import('./runtut_partners.js?v=20261212-rust2').then(async module => {
-    await module.default();
+    await module.default({module_or_path:new URL('./runtut_partners_bg.wasm?v=20261212-rust2',import.meta.url)});
     return module;
    }).catch(error => { wasm = null; throw error; });
    const responseRequest = partner

@@ -1,4 +1,4 @@
-import {createPartnerStatistics} from './runtut-partner-statistics.js?v=20261212-rust2';
+import {createPartnerStatistics} from './runtut-partner-statistics.js?v=20261212-rust2c';
 import {idleMilliseconds,createIdleGuard,installIdleGuard,mfaRequired,safeQrSource} from './runtut-security.js?v=20261210-security1';
 import {memoizeBounded,delayedTask} from './runtut-performance.js?v=20261209-smooth1';
 import {installRuntutUI} from './runtut-ui.js?v=20261210-patients1';
