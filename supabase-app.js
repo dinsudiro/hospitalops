@@ -813,7 +813,7 @@ document.addEventListener('submit',async e=>{
  }
  const workspace=state.workspace;
  if(!workspace)return;
- const metadataOnly=['activity','module','email','record','leadcost','ads'].includes(kind);
+ const metadataOnly=['activity','module','email','record','leadcost','ads','partner-profile-save'].includes(kind);
  if(!metadataOnly&&!workspace.patientsReady){cloudError(Error('Data pasien masih dimuat. Tunggu sampai selesai sebelum menyimpan perubahan.'));return;}
  if(!canAdmin()&&!['team-pic-request','team-pic-transition','growth-ucc-partner','growth-ucc-mou','growth-ucc-patient','growth-ucc-claim-new','growth-ucc-claim-confirm'].includes(kind)){cloudError(new Error('Perubahan data ini hanya untuk Administrator atau Manager.'));return;}
  const before=structuredClone(metadataOnly?withoutPatientRecords(data()):data());invalidateProjections();
@@ -825,10 +825,10 @@ document.addEventListener('submit',async e=>{
    const result=await (kind==='analysis-scope-save'?analysisScope:kind.startsWith('growth-')?growth:kind==='disposition-save'?dispositions:kind.startsWith('partner-')?partnerPatients:kind.startsWith('lab-tariff-')?labTariffs:kind.startsWith('directory-')?directory:kind.startsWith('visual-')?visuals:kind.startsWith('target-')?targets:kind.startsWith('team-')?team:['patient-upload','patient-undo'].includes(kind)?patientData:kind.startsWith('patient-')?patientFields:kind.startsWith('b2b-')?b2b:operations).mutate(f,v);
    invalidateProjections();
    if(result.pending)return;
-   await saveChanges(workspace,before,{resumable:kind==='patient-upload',patientCount:result.uploadCount||0,onProgress:uploadProgress});
+   await saveChanges(workspace,before,{resumable:kind==='patient-upload',patientCount:result.uploadCount||0,onProgress:uploadProgress,metadataOnly});
    if(state.workspace!==workspace)return;
-   modal.close();goto(page==='my-workspace'?'my-workspace':result.page);if(result.patientKey)patientFields.detailByKey(result.patientKey);if(result.partnerKey)partnerPatients.detailByKey(result.partnerKey);if(result.opportunityId)b2b.detailById(result.opportunityId);toast(result.message);
-  }catch(error){workspace.data=before;invalidateProjections();if(state.workspace===workspace){if(workspace.uploadPending)render();cloudError(error)}}
+   modal.close();goto(page==='my-workspace'?'my-workspace':result.page);if(result.patientKey)patientFields.detailByKey(result.patientKey);if(result.partnerKey&&workspace.patientsReady)partnerPatients.detailByKey(result.partnerKey);if(result.opportunityId)b2b.detailById(result.opportunityId);toast(result.message);
+  }catch(error){if(metadataOnly){for(const key of patientRecordKeys){if(workspace.data.records[key])before.records[key]=workspace.data.records[key];}}workspace.data=before;invalidateProjections();if(state.workspace===workspace){if(workspace.uploadPending)render();cloudError(error)}}
   finally{working=false;submit.disabled=false}
   return;
  }
