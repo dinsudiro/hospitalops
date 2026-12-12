@@ -17,7 +17,7 @@ import {createTargets} from './hospitalops-targets.js?v=20261211-design1';
 import {createVisuals} from './hospitalops-visuals.js?v=20261211-design1';
 import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261211-design1';
 import {createAnalysisScope} from './hospitalops-analysis-scope.js?v=20261211-design1';
-import {createPatients} from './hospitalops-patients.js?v=20261212-live9';
+import {createPatients} from './hospitalops-patients.js?v=20261212-page-delivery';
 import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
@@ -80,12 +80,13 @@ function goto(id){
  if(!allowed(mod(id)))return;
  if(page==='partners')partnerStatistics.release();
  if(page==='visuals'&&id!=='visuals')visuals.release?.();
+ if(page==='patients'&&id!=='patients')org().useCompletePatients=false;
+ if(page==='partners'&&id!=='partners')org().useCompletePartners=false;
  page=id;query='';statusFilter='';patientFilters={};
  document.querySelector('#sidebar').classList.remove('open');
- if(['overview','pks','patients'].includes(id)&&!overviewReady())void warmOverview(org());
+ if(id==='patients'?!org().overviewGroups:['overview','pks'].includes(id)&&!overviewReady())void warmOverview(org());
  render();
- if(id==='patients'&&!org().useCompletePatients&&(!org().patientList||Date.now()-org().patientList.receivedAt>60000))void fetchPatientList(org());
- if(id==='patients'&&!org().patientTotalsLoading)void warmPatientTotals(org());
+ if(id==='patients'&&!org().useCompletePatients&&(!org().patientList||Date.now()-org().patientList.receivedAt>60000))void fetchPatientList(org(),1,org().patientList?.filters);
  if(patientPages.has(id)&&!org().patientsReady&&!org().patientLoading&&!org().patientLoadError)void warmPatients(org());
  window.scrollTo(0,0);
 }
@@ -108,7 +109,7 @@ function render(){
    return;
   }
   const views={'analysis-scope':analysisScope.view,ucc:growth.uccView,'b2b-insights':growth.rfmView,accounts:accountAdmin.view,overview,'my-workspace':workspace.view,'workspace-team':team.view,patients:patientData.view,directory:directory.view,'patient-fields':patientFields.view,'lab-tariffs':labTariffs.view,visuals:visuals.view,targets:targets.view,calendar,'import-doc':operations.importView,pks:operations.pksView,dispositions:dispositions.view,referrals:operations.referralView,partners:partnerPatients.view,pipeline:b2b.view,leads:leadsView,tasks:recordView,spend:()=>adsView(false),conv:()=>adsView(true),report:()=>reportView(false),analysis:()=>reportView(true),settings};
-  if(page==='partners'&&!org().patientsReady){content.innerHTML=partnerProfilesFirst(org());applyAccess();return;}
+  if(page==='partners'&&(!org().useCompletePartners||!org().patientsReady)){content.innerHTML=partnerProfilesFirst(org());applyAccess();return;}
   if(page==='patients'&&(!org().useCompletePatients||!org().patientsReady)){content.innerHTML=patientListView(org());applyAccess();return;}
   if(patientPages.has(page)&&!org().patientsReady){content.innerHTML=heading(mod(page)[1],'')+'<section class="panel card" role="status"><p>'+esc(org().patientLoadError||org().patientProgress||'Memuat data pasien…')+'</p>'+ (org().patientLoadError?button('Coba lagi','data-patient-retry="true"'):'')+(location.search.includes('debug=1')?'<small style="word-break:break-all">'+esc(org().warmTrace||'(tanpa pemanggil)')+'</small>':'')+'</section>';return;}
   content.innerHTML=(['overview','my-workspace','workspace-team','targets','partners','visuals','b2b-insights','ucc','analysis','report'].includes(page)?(org().patientsReady?analysisScope.banner(page==='visuals'&&visuals.includesExcluded()):''):'')+(views[page]||recordView)();applyAccess();
@@ -458,13 +459,14 @@ function accountView(mode){
 }
 function cloudError(error){const message=authErrorMessage(error),target=modal.open?modal.querySelector('#cloudError'):gate.querySelector('#accountError');if(target&&(!gate.hidden||modal.open)){target.textContent=message;return;}if(shell.hidden){gate.innerHTML='<h1>runtut</h1><p role="alert">'+esc(message)+'</p>'+button('Coba lagi','data-account="retry"')+button('Kembali ke login','data-account="login"');}else toast(message);}
 function clearWorkspace(){visuals.release?.();invalidateProjections();document.body.dataset.access='';state={org:null,orgs:[],workspace:null};modal.close();for(const id of ['sidebar','topbar','content'])document.getElementById(id).replaceChildren();}
-const patientPages=new Set(['patients','my-workspace','workspace-team','targets','visuals','directory','analysis-scope','ucc']);
+const patientPages=new Set(['my-workspace','workspace-team','targets','visuals','directory','analysis-scope','ucc']);
 const patientSummaryKey=workspace=>'runtut-patient-summary:'+workspace.id;
 function readPatientSummaryCache(workspace){try{return JSON.parse(localStorage.getItem(patientSummaryKey(workspace))||'null')}catch{return null}}
 function writePatientSummaryCache(workspace,summary){try{localStorage.setItem(patientSummaryKey(workspace),JSON.stringify({...summary,savedAt:Date.now()}))}catch{}}
 function summaryStrip(workspace){
  const t=workspace.patientTotals;
  const failed=workspace.patientTotalsError;
+ if(!t&&!workspace.patientTotalsLoading)return '<div id="patient-list-summary">'+(failed?'<p role="alert">'+esc(failed)+'</p>':'')+button(failed?'Coba lagi':'Tampilkan total kunjungan dan pendapatan','data-patient-totals="true"')+'</div>';
  return '<div class="pt-metrics" id="patient-list-summary"><div><span>Kunjungan</span><strong>'+(t?num(t.counted):failed?'—':'…')+'</strong></div>'+
   '<div><span>Pendapatan</span><strong>'+(t?esc(money(t.revenue)):failed?'—':'…')+'</strong>'+
   (t?'<small>'+num(t.noRevenue)+' kunjungan tanpa pendapatan</small>':failed?'<small>'+esc(failed)+'</small>':'')+'</div></div>';
@@ -485,14 +487,14 @@ function warmPatientTotals(workspace){
 }
 function fullLoadStatus(workspace){
  if(!workspace.useCompletePatients||workspace.patientsReady)return '';
- return '<section class="panel card" role="status"><p>'+esc(workspace.patientLoadError||workspace.patientProgress||'Menyiapkan tabel dan ekspor…')+'</p>'+
-  '<small>Tabel, ekspor, dan upload lengkap aktif setelah data selesai dimuat. Daftar di bawah tetap bisa dipakai.</small>'+
+ return '<section class="panel card" role="status"><p>'+esc(workspace.patientLoadError||workspace.patientProgress||'Menyiapkan pengelolaan data…')+'</p>'+
+  '<small>Daftar kunjungan tetap bisa dipakai selama proses ini.</small>'+
   (workspace.patientLoadError?button('Coba lagi','data-patient-retry="true"'):'')+'</section>';
 }
 function patientListView(workspace){
  const state=workspace.patientList;
  const actions=(workspace.uploadPending?button('Lanjutkan upload tertunda','data-upload-resume="true"'):'')+
-  button('Profil, ekspor & upload','data-patient-full="true"');
+  button('Pengelolaan lengkap','data-patient-full="true"');
  const body=state?.error?'<p role="alert">'+esc(state.error)+'</p>'+button('Coba lagi','data-patient-list-retry="true"'):
   state?.rows?'<div class="pt-results"><div class="pt-patient-list">'+state.rows.map(row=>
    '<div class="pt-visit"><span><strong>'+esc(row.patient_name||'—')+'</strong><br><small>'+
@@ -560,12 +562,13 @@ function partnerProfilesFirst(workspace){
  const list=records('partners').map(profile=>'<tr><td>'+esc(profile.name)+'</td><td>'+esc(profile.type||'—')+
   '</td><td>'+esc(profile.accountPicName||profile.accountPicUsername||'—')+'</td><td>'+
   button('Ubah profil','data-partner-patients="profile" data-profile-id="'+esc(profile.id)+'"')+'</td></tr>').join('');
- const status=workspace.patientLoadError||workspace.patientProgress||'Statistik kunjungan dan pendapatan tersedia setelah data kunjungan dimuat.';
+ const status=workspace.useCompletePartners&&!workspace.patientsReady
+  ? '<p role="status">'+esc(workspace.patientLoadError||workspace.patientProgress||'Menyiapkan edit massal…')+'</p>' : '';
  return heading('Mitra B2B','',button('Tambah mitra','data-b2b="partner-new"','plus',true))+
   panel('Profil mitra tersimpan','',table(['Mitra','Kategori','PIC','Aksi'],list||
    '<tr><td colspan="4">Belum ada profil tersimpan.</td></tr>'))+
-  panel('Statistik kunjungan','',partnerStatistics.view(workspace)+'<p role="status">'+esc(status)+'</p>',
-   workspace.patientLoading?'':button(workspace.patientLoadError?'Coba lagi':'Buka segmentasi dan edit massal','data-partner-load-visits="true"'));
+  panel('Statistik kunjungan','',partnerStatistics.view(workspace)+status,
+   workspace.useCompletePartners&&workspace.patientLoading?'':button(workspace.useCompletePartners&&workspace.patientLoadError?'Coba lagi':'Buka edit massal','data-partner-load-visits="true"'));
 }
 function warmOverview(workspace){
  if(workspace.overviewLoading)return workspace.overviewLoading;
@@ -591,7 +594,7 @@ async function refreshOverview(workspace){
 function warmPatients(workspace){
  workspace.patientLoadError='';
  workspace.warmTrace=(page+' | full='+Boolean(workspace.useCompletePatients)+' | '+String(new Error().stack).split('\n').slice(2,6).map(s=>s.trim()).join(' <- ')).slice(0,600);
- return loadOrganizationPatients(workspace,p=>{workspace.patientProgress='Memuat pasien '+p.loaded.toLocaleString('id-ID')+'…';if(state.workspace===workspace&&(patientPages.has(page)||page==='partners')&&!workspace.patientsReady&&(page!=='patients'||workspace.useCompletePatients)){const status=document.querySelector('#content [role=status] p');if(status)status.textContent=workspace.patientProgress;const trace=document.querySelector('#content [role=status] small');if(trace)trace.textContent=workspace.warmTrace||'';}}).then(()=>{if(state.workspace===workspace){invalidateProjections();workspace.patientSummary=patientData.summary();writePatientSummaryCache(workspace,workspace.patientSummary);if(page==='patients'&&!workspace.useCompletePatients){const strip=document.getElementById('patient-list-summary');if(strip)strip.outerHTML=summaryStrip(workspace);else render();}else render();}}).catch(error=>{if(state.workspace===workspace){workspace.patientLoadError=authErrorMessage(error);render();}});
+ return loadOrganizationPatients(workspace,p=>{workspace.patientProgress='Memuat pasien '+p.loaded.toLocaleString('id-ID')+'…';if(state.workspace===workspace&&(patientPages.has(page)||page==='partners'&&workspace.useCompletePartners||page==='patients'&&workspace.useCompletePatients)&&!workspace.patientsReady&&(page!=='patients'||workspace.useCompletePatients)){const status=document.querySelector('#content [role=status] p');if(status)status.textContent=workspace.patientProgress;const trace=document.querySelector('#content [role=status] small');if(trace)trace.textContent=workspace.warmTrace||'';}}).then(()=>{if(state.workspace===workspace){invalidateProjections();workspace.patientSummary=patientData.summary();writePatientSummaryCache(workspace,workspace.patientSummary);if(page==='patients'&&!workspace.useCompletePatients){const strip=document.getElementById('patient-list-summary');if(strip)strip.outerHTML=summaryStrip(workspace);else render();}else render();}}).catch(error=>{if(state.workspace===workspace){workspace.patientLoadError=authErrorMessage(error);render();}});
 }
 const lastWorkspaceKey='hospitalops-last-workspace';
 function rememberWorkspace(){
@@ -732,13 +735,14 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;if(working){if(b.dataset.uploadDiscard||b.dataset.uploadConfirmDiscard||b.dataset.uploadResume)toast('Proses sebelumnya masih berjalan. Tunggu hasilnya sebelum melanjutkan atau membatalkan antrean.');return;}
  if(b.dataset.patientFull){show('Muat semua data pasien','<p>Semua kunjungan dimuat ke perangkat ini. Untuk organisasi dengan puluhan ribu kunjungan, proses bisa memakan beberapa menit di HP. Daftar tetap bisa dipakai dengan memilih "Batal".</p><div class="actions">'+button('Batal','data-action="close"')+button('Muat semua','data-patient-full-confirm="true"','',true)+'</div>');return;}
  if(b.dataset.patientFullConfirm){modal.close();org().useCompletePatients=true;render();if(!org().patientsReady)void warmPatients(org());return;}
+ if(b.dataset.patientTotals){const workspace=org();void warmPatientTotals(workspace);document.getElementById('patient-list-summary').outerHTML=summaryStrip(workspace);return;}
  if(b.dataset.patientListPage||b.dataset.patientListRetry){
   const workspace=org(),list=workspace.patientList;
   if(list)void fetchPatientList(workspace,Number(b.dataset.patientListPage)||list.page,list.filters);
   return;
  }
  if(b.dataset.overviewRetry){void warmOverview(state.workspace);render();return;}
- if(b.dataset.partnerLoadVisits){if(state.workspace&&!state.workspace.patientLoading){void warmPatients(state.workspace);render();}return;}
+ if(b.dataset.partnerLoadVisits){if(state.workspace&&!state.workspace.patientLoading){state.workspace.useCompletePartners=true;if(!state.workspace.patientsReady)void warmPatients(state.workspace);render();}return;}
  if(b.dataset.patientRetry){void warmPatients(state.workspace);return;}
  if(b.dataset.staff){await accountAdmin.click(b.dataset.staff);return;}
  if(b.dataset.openOrg||b.dataset.account){
@@ -902,6 +906,12 @@ document.addEventListener('submit',async e=>{
    if(result.pending)return;
    await saveChanges(workspace,before,{resumable:kind==='patient-upload',patientCount:result.uploadCount||0,onProgress:uploadProgress,metadataOnly});
    if(state.workspace!==workspace)return;
+   if(['patient-upload','patient-undo'].includes(kind)){
+    if(workspace.patientList)workspace.patientList.receivedAt=0;
+    delete workspace.patientTotals;
+    delete workspace.patientTotalsError;
+    workspace.overviewGroups=null;
+   }
    modal.close();goto(page==='my-workspace'?'my-workspace':result.page);if(result.patientKey)patientFields.detailByKey(result.patientKey);if(result.partnerKey&&workspace.patientsReady)partnerPatients.detailByKey(result.partnerKey);if(result.opportunityId)b2b.detailById(result.opportunityId);toast(result.message);
   }catch(error){if(metadataOnly){for(const key of patientRecordKeys){if(workspace.data.records[key])before.records[key]=workspace.data.records[key];}}workspace.data=before;invalidateProjections();if(state.workspace===workspace){if(workspace.uploadPending)render();cloudError(error)}}
   finally{working=false;submit.disabled=false}

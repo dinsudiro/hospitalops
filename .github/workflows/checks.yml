@@ -1,0 +1,19 @@
+name: Runtut checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  javascript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --experimental-vm-modules --test runtut-patient-loading.test.mjs runtut-performance.test.mjs hospitalops-patient-store.test.mjs hospitalops-pic-flow.test.mjs hospitalops-analytics.test.mjs
