@@ -64,7 +64,7 @@ export async function loadOrganization(id,uid,attempt=0,{deferPatients=false}={}
   let after=null;
   for(;;){
     let request=client.from('hospitalops_entries').select('entry_id,payload,version')
-      .eq('workspace_id',id).not('entry_id','like','upload~%').not('entry_id','like','archive~%').not('entry_id','like','record~patient-dedup-backups~%').not('entry_id','like','record~analysis-scope-ref-backups~%').not('entry_id','like','record~patient-imports~%').order('entry_id').limit(500);
+      .eq('workspace_id',id).not('entry_id','like','upload~%').not('entry_id','like','archive~%').not('entry_id','like','record~patient-dedup-backups~%').not('entry_id','like','record~analysis-scope-ref-backups~%').not('entry_id','like','record~patient-imports~%').not('entry_id','like','record~patient-buckets~%').not('entry_id','like','record~patient-extra-buckets~%').order('entry_id').limit(500);
     if(after!==null)request=request.gt('entry_id',after);
     const items=unwrap(await request);
     for(const {entry_id,payload:value,version} of items){
@@ -83,6 +83,19 @@ export async function loadOrganization(id,uid,attempt=0,{deferPatients=false}={}
   workspace.uploadPending=await uploadQueue.meta(queueScope(workspace)).catch(()=>null);
   if(!deferPatients)await loadOrganizationPatients(workspace);
   return workspace;
+}
+export async function loadPatientListPage(workspace, page, search, signal){
+ const size=25;
+ const start=(page-1)*size;
+ let request=client.from('hospitalops_patient_visits')
+  .select('patient_name,mrn,registration,discharged_on,unit,payer_name,revenue',{count:'exact'})
+  .eq('workspace_id',workspace.id)
+  .order('discharged_on',{ascending:false,nullsFirst:false}).order('id')
+  .range(start,start+size-1);
+ const term=search.trim().slice(0,120).replace(/[\\%_*]/g,character=>'\\'+character);
+ if(term)request=request.ilike('patient_name','%'+term+'%');
+ const result=await (signal?request.abortSignal(signal):request);
+ return {rows:unwrap(result),total:result.count||0};
 }
 export async function loadOverviewGroups(workspace){
  return unwrap(await client.rpc('hospitalops_overview_summary',{target_workspace:workspace.id}));
@@ -120,8 +133,24 @@ async function readPatientData(workspace,onProgress,attempt=0){
   workspace.patientsReady=true;
 }
 
-export async function saveChanges(workspace,before,{resumable=false,onProgress=()=>{},patientCount=0}={}) {
-  const prior=entriesFromData(before),next=entriesFromData(workspace.data);
+export async function saveModuleVisibility(workspace){
+ const id='settings~disabled';
+ const change={id,version:workspace.baseline.get(id)??null,action:'write',payload:workspace.data.disabled};
+ const result=await client.rpc('hospitalops_apply_patient_changes',{target_workspace:workspace.id,changes:[change]});
+ if(result.error?.code==='40001')throw Object.assign(new Error('Pengaturan modul berubah di sesi lain. Buka ulang workspace lalu coba lagi.'),{code:'hospitalops/conflict'});
+ unwrap(result);
+ workspace.baseline.set(id,(change.version??0)+1);
+}
+
+export const patientRecordKeys=['patient-buckets','patient-extra-buckets','patient-imports'];
+export function withoutPatientRecords(data){
+ const records={...data.records};
+ for(const key of patientRecordKeys)delete records[key];
+ return {...data,records};
+}
+
+export async function saveChanges(workspace,before,{resumable=false,onProgress=()=>{},patientCount=0,metadataOnly=false}={}) {
+  const prior=entriesFromData(before),next=entriesFromData(metadataOnly?withoutPatientRecords(workspace.data):workspace.data);
   const ids=[...new Set([...prior.keys(),...next.keys()])].filter(id=>JSON.stringify(prior.get(id))!==JSON.stringify(next.get(id)));
   if(!ids.length)return;
   const changes=ids.map(id=>({
