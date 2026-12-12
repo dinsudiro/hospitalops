@@ -1,4 +1,4 @@
-export function createPartnerStatistics({ load, esc, formatError }) {
+export function createPartnerStatistics({ load, loadVisits, esc, formatError }) {
  const cache = new WeakMap();
  let mounted;
  let epoch = 0;
@@ -31,7 +31,7 @@ export function createPartnerStatistics({ load, esc, formatError }) {
   mounted = null;
  }
 
- async function fetchPage(root, workspace, page, dates) {
+ async function fetchPage(root, workspace, page, dates, partner = null, returnPage = 1) {
   release();
   const request = epoch;
   Object.assign(state(workspace), dates);
@@ -41,11 +41,14 @@ export function createPartnerStatistics({ load, esc, formatError }) {
   }
   root.textContent = 'Menghitung statistik di Supabase…';
   try {
-   wasm ??= import('./runtut_partners.js?v=20261212-rust1').then(async module => {
+   wasm ??= import('./runtut_partners.js?v=20261212-rust2').then(async module => {
     await module.default();
     return module;
    }).catch(error => { wasm = null; throw error; });
-   const [module, response] = await Promise.all([wasm, load(workspace, { ...dates, page })]);
+   const responseRequest = partner
+    ? loadVisits(workspace, { ...dates, partner, page })
+    : load(workspace, { ...dates, page });
+   const [module, response] = await Promise.all([wasm, responseRequest]);
    if (!root.isConnected || request !== epoch) return;
    const container = document.createElement('div');
    const navigation = document.createElement('div');
@@ -57,11 +60,27 @@ export function createPartnerStatistics({ load, esc, formatError }) {
     const button = document.createElement('button');
     button.className = 'btn';
     button.textContent = label;
-    button.addEventListener('click', () => void fetchPage(root, workspace, next, dates));
+    button.addEventListener('click', () => void fetchPage(root, workspace, next, dates, partner, returnPage));
     navigation.append(button);
    }
-   root.replaceChildren(container, navigation);
-   mounted = module.mount_partner_statistics(container, response);
+   if (partner) {
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'btn';
+    back.textContent = 'Kembali ke statistik';
+    back.addEventListener('click', () => void fetchPage(root, workspace, returnPage, dates));
+    const title = document.createElement('h3');
+    title.textContent = partner;
+    root.replaceChildren(back, title, container, navigation);
+    mounted = module.mount_partner_visits(container, response);
+   } else {
+    root.replaceChildren(container, navigation);
+    container.addEventListener('click', event => {
+     const button = event.target.closest('[data-stat-partner]');
+     if (button) void fetchPage(root, workspace, 1, dates, button.dataset.statPartner, page);
+    });
+    mounted = module.mount_partner_statistics(container, response);
+   }
   } catch (error) {
    if (root.isConnected && request === epoch) root.textContent = formatError(error);
   }

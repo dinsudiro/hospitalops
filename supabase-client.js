@@ -93,6 +93,11 @@ export async function loadPartnerStatistics(workspace,{from,to,page}){
   target_workspace:workspace.id,discharged_from:from,discharged_to:to,page_number:page
  }));
 }
+export async function loadPartnerVisitPage(workspace,{partner,from,to,page}){
+ return unwrap(await client.rpc('hospitalops_partner_visit_page',{
+  target_workspace:workspace.id,partner_name:partner,discharged_from:from,discharged_to:to,page_number:page
+ }));
+}
 export async function loadOverviewGroups(workspace){
  return unwrap(await client.rpc('hospitalops_overview_summary',{target_workspace:workspace.id}));
 }

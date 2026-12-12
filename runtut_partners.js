@@ -22,6 +22,30 @@ export class PartnerStatisticsView {
 }
 if (Symbol.dispose) PartnerStatisticsView.prototype[Symbol.dispose] = PartnerStatisticsView.prototype.free;
 
+export class PartnerVisitView {
+    static __wrap(ptr) {
+        const obj = Object.create(PartnerVisitView.prototype);
+        obj.__wbg_ptr = ptr;
+        PartnerVisitViewFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        PartnerVisitViewFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_partnervisitview_free(ptr, 0);
+    }
+    destroy() {
+        const ptr = this.__destroy_into_raw();
+        wasm.partnervisitview_destroy(ptr);
+    }
+}
+if (Symbol.dispose) PartnerVisitView.prototype[Symbol.dispose] = PartnerVisitView.prototype.free;
+
 /**
  * @param {Element} root
  * @param {any} response
@@ -33,6 +57,19 @@ export function mount_partner_statistics(root, response) {
         throw takeFromExternrefTable0(ret[1]);
     }
     return PartnerStatisticsView.__wrap(ret[0]);
+}
+
+/**
+ * @param {Element} root
+ * @param {any} response
+ * @returns {PartnerVisitView}
+ */
+export function mount_partner_visits(root, response) {
+    const ret = wasm.mount_partner_visits(root, response);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return PartnerVisitView.__wrap(ret[0]);
 }
 function __wbg_get_imports() {
     const import0 = {
@@ -436,7 +473,7 @@ function __wbg_get_imports() {
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 46, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 43, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h9e67fb1495b95cc2);
             return ret;
         },
@@ -479,6 +516,9 @@ function wasm_bindgen__convert__closures_____invoke__h9e67fb1495b95cc2(arg0, arg
 const PartnerStatisticsViewFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_partnerstatisticsview_free(ptr, 1));
+const PartnerVisitViewFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_partnervisitview_free(ptr, 1));
 
 function addToExternrefTable0(obj) {
     const idx = wasm.__externref_table_alloc();
