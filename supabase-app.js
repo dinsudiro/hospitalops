@@ -8,7 +8,7 @@ import {installTableSorting} from './hospitalops-table-sort.js?v=20261209-smooth
 import {createDispositions} from './hospitalops-dispositions.js?v=20261209-smooth1';
 import {createPartnerPatients} from './hospitalops-partner-patients.js?v=20261211-rfm2';
 import {createLabTariffs} from './hospitalops-lab-tariffs.js?v=20261211-design1';
-import {createGrowth} from './runtut-growth.js?v=20261212-live9';
+import {createGrowth} from './runtut-growth.js?v=20261212-live10';
 import {enrichPatientSources} from './hospitalops-patient-model.js?v=20261209-smooth1';
 import {createDirectory,enrichPatients} from './hospitalops-directory.js?v=20261211-design1';
 import {createWorkspace} from './hospitalops-workspace.js?v=20261209-smooth1';
@@ -17,13 +17,13 @@ import {createTargets} from './hospitalops-targets.js?v=20261211-design1';
 import {createVisuals} from './hospitalops-visuals.js?v=20261211-design1';
 import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261211-design1';
 import {createAnalysisScope} from './hospitalops-analysis-scope.js?v=20261211-design1';
-import {createPatients} from './hospitalops-patients.js?v=20261212-live9';
+import {createPatients} from './hospitalops-patients.js?v=20261212-live10';
 import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  mfaStatus, enrollMfa, verifyMfa, watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
- createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadPatientImportHistory, loadOverviewGroups, loadPatientTotals, loadPartnerStatistics, loadPartnerVisitPage, loadRfmSummary, loadFilteredPatientPage, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
-} from './supabase-client.js?v=20261212-live9';
+ createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadPatientImportHistory, loadOverviewGroups, loadPatientTotals, loadSortedPatientPage, loadPartnerStatistics, loadPartnerVisitPage, loadRfmSummary, loadFilteredPatientPage, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
+} from './supabase-client.js?v=20261212-live10';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -515,6 +515,7 @@ function patientListView(workspace){
   field('unit','Unit / poli',choices(groups.map(g=>g.unit)))+
   field('payerType','Tipe penjamin',choices([...groups.map(g=>g.payer_type_source),...directory.entries().map(r=>r.type),'Belum terpetakan','Perlu diperiksa']))+
   '<label>Grup jaminan<input name="payerGroup" maxlength="100" value="'+esc(filters.payerGroup||'')+'"></label>'+
+  '<label>Urutkan<select name="sort">'+options([['','Keluar terbaru'],['discharged_asc','Keluar terlama'],['admitted_desc','Masuk terbaru'],['revenue_desc','Pendapatan tertinggi'],['revenue_asc','Pendapatan terendah'],['patient_name_asc','Nama A–Z']],filters.sort||'')+'</select></label>'+
   '<label>Acuan tanggal<select name="basis">'+options([['discharged','Tanggal keluar'],['admitted','Tanggal masuk']],filters.basis||'discharged')+'</select></label>'+
   '<label>Dari<input type="date" name="from" value="'+esc(filters.from||'')+'"></label>'+
   '<label>Sampai<input type="date" name="to" value="'+esc(filters.to||'')+'"></label>'+
@@ -526,6 +527,7 @@ function defaultPatientFilters(){
  const to=currentDate();
  return {basis:'discharged',from:to.slice(0,7)+'-01',to};
 }
+const PATIENT_SORTS={revenue_desc:['revenue',true],revenue_asc:['revenue',false],patient_name_asc:['patient_name',false],admitted_desc:['admitted_on',true],discharged_asc:['discharged_on',false]};
 async function fetchPatientList(workspace,pageNumber=1,filters=defaultPatientFilters()){
  const previous=workspace.patientList;
  const filterKey=JSON.stringify(Object.entries(filters).filter(([,v])=>v).sort(([a],[b])=>a.localeCompare(b)));
@@ -533,7 +535,8 @@ async function fetchPatientList(workspace,pageNumber=1,filters=defaultPatientFil
  previous?.controller?.abort();
  const cursors=previous?.filterKey===filterKey?[...previous.cursors]:[null];
  const before=cursors[pageNumber-1];
- if(before===undefined)return;
+ const sortSpec=PATIENT_SORTS[filters.sort];
+ if(!sortSpec&&before===undefined)return;
  const request={page:pageNumber,filters,filterKey,cursors,pending:true,receivedAt:0,controller:new AbortController()};
  workspace.patientList=request;
  const update=()=>{
@@ -545,10 +548,15 @@ async function fetchPatientList(workspace,pageNumber=1,filters=defaultPatientFil
  update();
  try{
   if(filters.from&&filters.to&&filters.from>filters.to)throw Error('Tanggal sampai harus sama dengan atau setelah tanggal dari.');
-  Object.assign(request,await loadFilteredPatientPage(workspace,before,filters,request.controller.signal));
+  if(sortSpec){
+   const sorted=await loadSortedPatientPage(workspace,filters,sortSpec[0],sortSpec[1],pageNumber,request.controller.signal);
+   Object.assign(request,{rows:sorted.rows,more:pageNumber*sorted.size<sorted.total,total:sorted.total});
+  }else{
+   Object.assign(request,await loadFilteredPatientPage(workspace,before,filters,request.controller.signal));
+   request.cursors.length=pageNumber;
+   if(request.more&&request.next_cursor)request.cursors.push(request.next_cursor);
+  }
   request.receivedAt=Date.now();
-  request.cursors.length=pageNumber;
-  if(request.more&&request.next_cursor)request.cursors.push(request.next_cursor);
  }
  catch(error){request.error=authErrorMessage(error);}
  request.pending=false;
