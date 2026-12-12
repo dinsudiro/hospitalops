@@ -85,6 +85,19 @@ export async function loadOrganization(id,uid,attempt=0,{deferPatients=false}={}
   if(!deferPatients){await loadOrganizationPatients(workspace);await loadPatientImportHistory(workspace);}
   return workspace;
 }
+export async function previewPatientImport(workspace,rows,signal){
+ const totals={added:0,existing:0};
+ for(let offset=0;offset<rows.length;offset+=2000){
+  signal.throwIfAborted();
+  const incoming=rows.slice(offset,offset+2000).map(row=>({registration:row[2],unit:row[8]}));
+  const result=unwrap(await client.rpc('hospitalops_preview_import',{
+   target_workspace:workspace.id,incoming
+  }).abortSignal(signal));
+  totals.added+=result.added;
+  totals.existing+=result.existing;
+ }
+ return totals;
+}
 export async function loadFilteredPatientPage(workspace,before,filters,signal){
  const request=client.rpc('hospitalops_patient_cursor_page',{target_workspace:workspace.id,before_id:before,filters});
  return unwrap(await (signal?request.abortSignal(signal):request));
