@@ -5,9 +5,33 @@ create or replace function public.hospitalops_patient_filter_page(
   page_number integer default 1
 )
 returns jsonb
-language sql stable security invoker
+language plpgsql stable security invoker
 set search_path = ''
 as $$
+declare
+  page_offset bigint := (greatest(1,least(coalesce(page_number,1),100000))::bigint-1)*25;
+  result jsonb;
+begin
+  if not exists (
+    select 1 from jsonb_each_text(coalesce(filters,'{}'::jsonb)) f
+    where f.key in ('search','from','to','unit','payerGroup','payerType','category','quality')
+      and nullif(btrim(f.value),'') is not null
+  ) then
+    with hits as materialized (
+      select id,patient_name,mrn,registration,admitted_on,discharged_on,unit,payer_name,
+        payer_group,revenue,doctor_name,care_class,billing_status
+      from public.hospitalops_patient_visits v
+      where v.workspace_id=target_workspace
+      order by v.id desc
+      limit 26 offset page_offset
+    )
+    select jsonb_build_object('more',(select count(*)=26 from hits),
+      'rows',coalesce((select jsonb_agg(to_jsonb(r) order by r.id desc)
+        from (select * from hits order by id desc limit 25) r),'[]'::jsonb))
+    into result;
+    return result;
+  end if;
+
   with params as (
     select lower(left(trim(coalesce(filters->>'search','')),120)) needle,
       nullif(filters->>'from','')::date date_from, nullif(filters->>'to','')::date date_to,
@@ -58,7 +82,10 @@ as $$
   )
   select jsonb_build_object('more',(select count(*)=26 from hits),
     'rows',coalesce((select jsonb_agg(to_jsonb(r) - 'payer_type' - 'category' order by r.id desc)
-      from (select * from hits order by id desc limit 25) r),'[]'::jsonb));
+      from (select * from hits order by id desc limit 25) r),'[]'::jsonb))
+  into result;
+  return result;
+end;
 $$;
 revoke all on function public.hospitalops_patient_filter_page(uuid,jsonb,integer) from public,anon;
 grant execute on function public.hospitalops_patient_filter_page(uuid,jsonb,integer) to authenticated;
