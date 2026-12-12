@@ -21,8 +21,8 @@ import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  mfaStatus, enrollMfa, verifyMfa, watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
- createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadOverviewGroups, loadPatientListPage, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
-} from './supabase-client.js?v=20261212-bounded1';
+ createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadOverviewGroups, loadFilteredPatientPage, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
+} from './supabase-client.js?v=20261212-filter2';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -80,7 +80,7 @@ function goto(id){
  if(page==='visuals'&&id!=='visuals')visuals.release?.();
  page=id;query='';statusFilter='';patientFilters={};
  document.querySelector('#sidebar').classList.remove('open');
- if((id==='overview'||id==='pks')&&!overviewReady())void warmOverview(org());
+ if(['overview','pks','patients'].includes(id)&&!overviewReady())void warmOverview(org());
  render();
  if(id==='patients'&&!org().useCompletePatients&&!org().patientList)void fetchPatientList(org());
  if(patientPages.has(id)&&(id!=='patients'||org().useCompletePatients)&&!org().patientsReady&&!org().patientLoading)void warmPatients(org());
@@ -458,7 +458,7 @@ const patientPages=new Set(['patients','my-workspace','workspace-team','targets'
 function patientListView(workspace){
  const state=workspace.patientList;
  const actions=(workspace.uploadPending?button('Lanjutkan upload tertunda','data-upload-resume="true"'):'')+
-  button('Buka filter lengkap, profil & upload','data-patient-full="true"');
+  button('Profil, ekspor & upload','data-patient-full="true"');
  const body=state?.error?'<p role="alert">'+esc(state.error)+'</p>'+button('Coba lagi','data-patient-list-retry="true"'):
   state?.rows?'<div class="pt-results"><div class="pt-patient-list">'+state.rows.map(row=>
    '<div class="pt-visit"><span><strong>'+esc(row.patient_name||'—')+'</strong><br><small>'+
@@ -466,17 +466,31 @@ function patientListView(workspace){
    '</small></span><span class="pt-list-value"><time>'+esc(fmt(row.discharged_on))+'</time>'+
    '<strong>'+esc(row.revenue==null?'—':money(row.revenue))+'</strong></span></div>').join('')+
    (!state.rows.length?'<p>Tidak ada kunjungan yang sesuai.</p>':'')+'</div></div>'+
-   '<div class="pt-pagination"><span>'+num(state.total)+' kunjungan</span><div>'+
+   '<div class="pt-pagination"><span>Halaman '+num(state.page)+'</span><div>'+
    (state.page>1?button('Sebelumnya','data-patient-list-page="'+(state.page-1)+'"'):'')+
-   (state.page*25<state.total?button('Berikutnya','data-patient-list-page="'+(state.page+1)+'"'):'')+'</div></div>':
+   (state.more?button('Berikutnya','data-patient-list-page="'+(state.page+1)+'"'):'')+'</div></div>':
    '<p role="status">Memuat halaman kunjungan…</p>';
+ const filters=state?.filters||{};
+ const field=(name,label,values)=>'<label>'+esc(label)+'<select name="'+name+'">'+options([['','Semua'],...values],filters[name]||'')+'</select></label>';
+ const groups=workspace.overviewGroups||[];
+ const choices=values=>[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id'));
  return '<div class="pt-page">'+heading('Data pasien','',actions)+'<section class="pt-data">'+
-  '<div class="pt-toolbar"><div class="pt-search"><input id="patient-list-query" type="search" aria-label="Cari nama pasien" placeholder="Cari nama pasien" value="'+esc(state?.search||'')+'"></div></div>'+
+  '<form class="pt-toolbar" id="patient-page-filters"><div class="pt-search"><input name="search" id="patient-list-query" type="search" aria-label="Cari pasien" placeholder="Nama, RM, registrasi, atau penjamin" maxlength="120" value="'+esc(filters.search||'')+'"></div>'+
+  '<details class="pt-disclosure"><summary>Filter kunjungan</summary><div class="pt-popover"><div class="pt-filter-grid">'+
+  field('category','Sumber layanan',choices(groups.map(g=>g.source_category)))+
+  field('unit','Unit / poli',choices(groups.map(g=>g.unit)))+
+  field('payerType','Tipe penjamin',choices([...groups.map(g=>g.payer_type_source),...directory.entries().map(r=>r.type),'Belum terpetakan','Perlu diperiksa']))+
+  '<label>Grup jaminan<input name="payerGroup" maxlength="100" value="'+esc(filters.payerGroup||'')+'"></label>'+
+  '<label>Acuan tanggal<select name="basis">'+options([['discharged','Tanggal keluar'],['admitted','Tanggal masuk']],filters.basis||'discharged')+'</select></label>'+
+  '<label>Dari<input type="date" name="from" value="'+esc(filters.from||'')+'"></label>'+
+  '<label>Sampai<input type="date" name="to" value="'+esc(filters.to||'')+'"></label>'+
+  field('quality','Kualitas data',[['revenue','Tanpa pendapatan']])+'</div>'+
+  '</div></details><button type="submit" class="btn">Terapkan</button></form>'+
   '<div id="patient-list-body">'+body+'</div></section></div>';
 }
-async function fetchPatientList(workspace, pageNumber=1, search=''){
+async function fetchPatientList(workspace,pageNumber=1,filters={}){
  workspace.patientList?.controller?.abort();
- const request={page:pageNumber,search,controller:new AbortController()};
+ const request={page:pageNumber,filters,controller:new AbortController()};
  workspace.patientList=request;
  const update=()=>{
   if(state.workspace!==workspace||page!=='patients'||document.getElementById('patient-list-body')===null)return;
@@ -485,7 +499,10 @@ async function fetchPatientList(workspace, pageNumber=1, search=''){
   document.getElementById('patient-list-body').replaceChildren(...template.content.querySelector('#patient-list-body').childNodes);
  };
  update();
- try{Object.assign(request,await loadPatientListPage(workspace,pageNumber,search,request.controller.signal));}
+ try{
+  if(filters.from&&filters.to&&filters.from>filters.to)throw Error('Tanggal sampai harus sama dengan atau setelah tanggal dari.');
+  Object.assign(request,await loadFilteredPatientPage(workspace,pageNumber,filters,request.controller.signal));
+ }
  catch(error){request.error=authErrorMessage(error);}
  if(workspace.patientList===request)update();
 }
@@ -500,6 +517,16 @@ async function refreshOverview(workspace){
  try{workspace.overviewGroups=await loadOverviewGroups(workspace);}
  catch(error){workspace.overviewError=authErrorMessage(error);}
  if(state.workspace===workspace&&['overview','pks'].includes(page))render();
+ if(state.workspace===workspace&&page==='patients'&&!workspace.useCompletePatients){
+  const form=document.getElementById('patient-page-filters');
+  if(!form)return;
+  const template=document.createElement('template');template.innerHTML=patientListView(workspace);
+  for(const name of ['category','unit','payerType']){
+   const field=form.elements.namedItem(name),value=field.value;
+   field.replaceChildren(...template.content.querySelector('select[name="'+name+'"]').childNodes);
+   if(value)field.value=value;
+  }
+ }
 }
 function warmPatients(workspace){
  workspace.patientLoadError='';
@@ -643,7 +670,7 @@ document.addEventListener('click',async e=>{
  if(b.dataset.patientFull){org().useCompletePatients=true;render();if(!org().patientsReady)void warmPatients(org());return;}
  if(b.dataset.patientListPage||b.dataset.patientListRetry){
   const workspace=org(),list=workspace.patientList;
-  if(list)void fetchPatientList(workspace,Number(b.dataset.patientListPage)||list.page,list.search);
+  if(list)void fetchPatientList(workspace,Number(b.dataset.patientListPage)||list.page,list.filters);
   return;
  }
  if(b.dataset.overviewRetry){void warmOverview(state.workspace);render();return;}
@@ -719,9 +746,9 @@ function handleAppInput(e){
 }
 document.addEventListener('input',e=>{
  if(e.target.id==='patient-list-query'){
-  const workspace=org(),search=e.target.value;
+  const workspace=org(),form=e.target.form;
   clearTimeout(patientListSearchTimer);
-  patientListSearchTimer=setTimeout(()=>{if(state.workspace===workspace&&page==='patients')void fetchPatientList(workspace,1,search);},250);
+  patientListSearchTimer=setTimeout(()=>{if(state.workspace===workspace&&page==='patients'&&form.isConnected)void fetchPatientList(workspace,1,Object.fromEntries(new FormData(form)));},250);
   return;
  }
 
@@ -756,6 +783,12 @@ document.addEventListener('change',async e=>{
  }
 });
 document.addEventListener('submit',async e=>{
+ if(e.target.id==='patient-page-filters'){
+  e.preventDefault();clearTimeout(patientListSearchTimer);
+  void fetchPatientList(org(),1,Object.fromEntries(new FormData(e.target)));
+  return;
+ }
+
  const f=e.target,kind=f.dataset.form;if(!kind)return;e.preventDefault();
  if(working)return;
  const v=Object.fromEntries(new FormData(f));
