@@ -191,24 +191,43 @@ export function createPatients(ui){
  }
  const undoModules=['patient-buckets','ref-directory','patient-source-directory','patient-extra-buckets','patient-import-profiles'];
  const fingerprint=()=>{let h=2166136261;for(const c of JSON.stringify(undoModules.map(k=>records(k))))h=Math.imul(h^c.charCodeAt(0),16777619);return String(h>>>0)};
+ function verifyImport(){
+  if(!pending||pending.scope!==data()||pending.conflicts||pending.errors.length&&!pending.skipInvalid||!pending.rows.length||pending.needsCustomConfirm&&!pending.customConfirmed)throw Error('Periksa pemetaan dan pratinjau upload terlebih dahulu.');
+ }
+ function applyImportReferences(){
+  if(pending.refs.payers.length)ui.putReferences(pending.refs.payers);
+  const sourceList=records('patient-source-directory'),sourceMap=new Map(sourceList.map(r=>[matchKey(r.unit),r]));for(const r of pending.refs.sources)sourceMap.set(matchKey(r.unit),{...r,id:sourceMap.get(matchKey(r.unit))?.id||'source-'+ui.unique()});data().records['patient-source-directory']=[...sourceMap.values()];
+  const signature=JSON.stringify(sections[selectedSheet].rows[sections[selectedSheet].header].map(norm));profileName=clean(document.getElementById('patient-profile-name')?.value||profileName).slice(0,120);
+  if(profileName){const old=records('patient-import-profiles').find(p=>p.signature===signature),profile={id:old?.id||'profile-'+ui.unique(),name:profileName,signature,mapping:{...mapping}};data().records['patient-import-profiles']=old?records('patient-import-profiles').map(p=>p.id===old.id?profile:p):[...records('patient-import-profiles'),profile]}
+
+ }
+ function importHistoryRecord(){
+  return {id:ui.unique(),fileName,sheet:sections[selectedSheet].name,profileName,mapping:{...mapping},
+   refSheet:sections[refSheet]?.name||'',count:pending.rows.length,skipped:pending.errors.length,
+   actor:ui.actor?.()||'Manager',uploadedAt:new Date().toISOString()};
+ }
+ function prepareServerImport(){
+  verifyImport();
+  const mode=document.getElementById('patient-mode').value;
+  if(!['merge','replace'].includes(mode))throw Error('Mode impor tidak valid.');
+  applyImportReferences();
+  return {rows:pending.rows,custom:pending.custom,header:{...importHistoryRecord(),mode}};
+ }
  function mutate(f){
   if(f?.dataset.form==='patient-undo'){
    const history=records('patient-imports').at(-1);if(!history?.undo||history.id!==f.dataset.id||history.undone)throw Error('Impor ini tidak dapat dibatalkan.');if(fingerprint()!==history.undo.after)throw Error('Data atau referensi telah berubah setelah impor. Pembatalan ditunda agar perubahan baru tidak hilang.');if(history.undo.version===2){const restored=restoreImportUndo(history.undo,data().records);for(const [k,rows] of Object.entries(restored))data().records[k]=rows;}else{for(const k of undoModules)data().records[k]=history.undo.before[k];}data().records['patient-imports']=records('patient-imports').map(r=>r.id===history.id?{...r,undone:true,undo:null}:r);return {page:'patients',message:'Impor terakhir dibatalkan. Data sebelum impor dipulihkan.'};
   }
-  if(!pending||pending.scope!==data()||pending.conflicts||pending.errors.length&&!pending.skipInvalid||!pending.rows.length||pending.needsCustomConfirm&&!pending.customConfirmed)throw Error('Periksa pemetaan dan pratinjau upload terlebih dahulu.');
+  verifyImport();
   const {added,updated,unchanged}=importCounts(pending.rows);
   const before=Object.fromEntries(undoModules.map(k=>[k,structuredClone(records(k))]));
   const replace=document.getElementById('patient-mode').value==='replace';
   data().records['patient-buckets']=mergePatientBuckets(records('patient-buckets'),pending.rows,{replace});
-  if(pending.refs.payers.length)ui.putReferences(pending.refs.payers);
-  const sourceList=records('patient-source-directory'),sourceMap=new Map(sourceList.map(r=>[matchKey(r.unit),r]));for(const r of pending.refs.sources)sourceMap.set(matchKey(r.unit),{...r,id:sourceMap.get(matchKey(r.unit))?.id||'source-'+ui.unique()});data().records['patient-source-directory']=[...sourceMap.values()];
+  applyImportReferences();
   ui.writeCustomBatch(pending.custom);
-  const signature=JSON.stringify(sections[selectedSheet].rows[sections[selectedSheet].header].map(norm));profileName=clean(document.getElementById('patient-profile-name')?.value||profileName).slice(0,120);
-  if(profileName){const old=records('patient-import-profiles').find(p=>p.signature===signature),profile={id:old?.id||'profile-'+ui.unique(),name:profileName,signature,mapping:{...mapping}};data().records['patient-import-profiles']=old?records('patient-import-profiles').map(p=>p.id===old.id?profile:p):[...records('patient-import-profiles'),profile]}
-  const history={id:ui.unique(),fileName,sheet:sections[selectedSheet].name,profileName,mapping:{...mapping},refSheet:sections[refSheet]?.name||'',count:pending.rows.length,added,updated,unchanged,skipped:pending.errors.length,actor:ui.actor?.()||'Manager',uploadedAt:new Date().toISOString(),undo:{...compactImportUndo(before,data().records),after:fingerprint()}};
+  const history={...importHistoryRecord(),added,updated,unchanged,undo:{...compactImportUndo(before,data().records),after:fingerprint()}};
   data().records['patient-imports']=[...records('patient-imports').map(({undo,...r})=>r),history];return {page:'patients',uploadCount:pending.rows.length,message:pending.rows.length+' kunjungan tersimpan. '+pending.errors.length+' baris dilewati.'};
  }
- return {view,summary,change,mutate,all,sort(column,descending){sortColumn=column;sortDescending=descending;page=1;refresh()},click(d){
+ return {view,summary,change,mutate,all,importHistory,prepareServerImport,sort(column,descending){sortColumn=column;sortDescending=descending;page=1;refresh()},click(d){
   if(d.patients==='sort'){const column=Number(d.column);sortDescending=sortColumn===column?!sortDescending:false;sortColumn=column;page=1;refresh();document.querySelector?.('[data-patients=sort][data-column="'+column+'"]')?.focus({preventScroll:true});}
   if(d.patients==='view'){viewMode=d.view==='list'?'list':'table';refresh();}
   if(d.patients==='close-tools')closeTools();

@@ -15,15 +15,15 @@ import {createWorkspace} from './hospitalops-workspace.js?v=20261209-smooth1';
 import {createTeam} from './hospitalops-team.js?v=20261209-smooth1';
 import {createTargets} from './hospitalops-targets.js?v=20261211-design1';
 import {createVisuals} from './hospitalops-visuals.js?v=20261211-design1';
-import {createPatientFields,patientExtraModules} from './hospitalops-patient-fields.js?v=20261211-design1';
+import {createPatientFields,patientExtraModules,extraEntity} from './hospitalops-patient-fields.js?v=20261211-design1';
 import {createAnalysisScope} from './hospitalops-analysis-scope.js?v=20261211-design1';
-import {createPatients} from './hospitalops-patients.js?v=20261212-import-preview';
+import {createPatients} from './hospitalops-patients.js?v=20261212-server-import';
 import { createOperations } from './hospitalops-operations.js?v=20261206-runtut1';
 import { createB2B, pipelineStages } from './hospitalops-b2b.js';
 import {
  mfaStatus, enrollMfa, verifyMfa, watchUser, login, register, logout, resetPassword, updatePassword, resendConfirmation, listOrganizations,
- createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadPatientImportHistory, loadOverviewGroups, loadPatientTotals, loadPartnerStatistics, loadPartnerVisitPage, loadRfmSummary, loadFilteredPatientPage, previewPatientImport, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
-} from './supabase-client.js?v=20261212-import-preview';
+ createOrganization, joinOrganization, grantManager, loadOrganization, loadOrganizationPatients, loadPatientImportHistory, loadOverviewGroups, loadPatientTotals, loadPartnerStatistics, loadPartnerVisitPage, loadRfmSummary, loadFilteredPatientPage, previewPatientImport, saveServerPatientImport, undoServerPatientImport, entriesFromData, patientRecordKeys, withoutPatientRecords, saveModuleVisibility, saveChanges, manageStaffAccounts, resumePatientUpload, discardPatientUpload,
+} from './supabase-client.js?v=20261212-server-import';
 
 const drawings={
 plus:'<path d="M12 5v14M5 12h14"/>',brand:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',tasks:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 3 3 5-6M9 4V2h6v2"/>',sales:'<path d="M3 20h18M5 17V9m5 8V5m5 12v-5m5 5V3"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m2-16a3 3 0 0 1 0 6m0 4a4 4 0 0 1 4 4v2"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',digital:'<path d="m3 11 16-6v14L3 14zm4 4 2 5h4l-2-4m10-7v6"/>',content:'<path d="M5 3h11l3 3v15H5zM8 9h8m-8 4h8m-8 4h5"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3"/>',heart:'<path d="M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7z"/><path d="M7 12h2l2-3 2 6 2-3h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="8"/>',chev:'<path d="m7 10 5 5 5-5"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8m-8 12h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',flow:'<rect x="2" y="8" width="6" height="8" rx="1"/><rect x="16" y="8" width="6" height="8" rx="1"/><path d="M8 12h8"/>',money:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1m10 0h1"/>'
@@ -532,7 +532,7 @@ function patientListView(workspace){
   '<label>Sampai<input type="date" name="to" value="'+esc(filters.to||'')+'"></label>'+
   field('quality','Kualitas data',[['revenue','Tanpa pendapatan']])+'</div>'+
   '</div></details><button type="submit" class="btn">Terapkan</button></form>'+
-  '<div id="patient-list-body">'+patientListResults(state)+'</div></section></div>';
+  '<div id="patient-list-body">'+patientListResults(state)+'</div></section>'+(canAdmin()?patientData.importHistory():'')+'</div>';
 }
 function defaultPatientFilters(){
  const to=currentDate();
@@ -926,21 +926,58 @@ document.addEventListener('submit',async e=>{
  }
  const workspace=state.workspace;
  if(!workspace)return;
- if(kind==='patient-upload'&&canAdmin()&&(!workspace.patientsReady||!workspace.importHistoryReady)){
+ const serverUndo=kind==='patient-undo'&&records('patient-imports').at(-1)?.undo?.version===3;
+ if(kind==='patient-upload'||serverUndo){
+  if(!canAdmin()){cloudError(Error('Impor hanya dapat dikelola Administrator atau Manager.'));return;}
   const submit=f.querySelector('button.primary');
-  working=true;
-  submit.disabled=true;
+  working=true;submit.disabled=true;
+  let committed=false;
   try{
-   const status=document.getElementById('patient-upload-progress');
-   if(status)status.textContent='Menyiapkan penyimpanan impor…';
-   await loadPatientImportHistory(workspace);
-   await loadOrganizationPatients(workspace,({loaded})=>{
-    const status=document.getElementById('patient-upload-progress');
-    if(status)status.textContent='Menyiapkan penyimpanan · '+num(loaded)+' kunjungan';
-   });
-   invalidateProjections();
-  }catch(error){cloudError(error);return;}
-  finally{working=false;submit.disabled=false;}
+   if(serverUndo)await undoServerPatientImport(workspace,f.dataset.id);
+   else{
+    const modules=['ref-directory','patient-source-directory','patient-import-profiles'];
+    const originals=modules.map(key=>workspace.data.records[key]);
+    const before=entriesFromData(withoutPatientRecords(workspace.data));
+    let prepared,metadata;
+    try{
+     prepared=patientData.prepareServerImport();
+     metadata=[...entriesFromData(withoutPatientRecords(workspace.data))].flatMap(([id,payload])=>
+      modules.some(key=>id.startsWith('record~'+key+'~'))&&JSON.stringify(before.get(id))!==JSON.stringify(payload)
+       ? [{id,payload,version:workspace.baseline.get(id)??null}]:[]);
+    }finally{
+     modules.forEach((key,i)=>{if(originals[i])workspace.data.records[key]=originals[i];else delete workspace.data.records[key];});
+    }
+    const fields=new Map(patientFields.fields().map(field=>[field.id,field]));
+    const custom=new Map();
+    for(const item of prepared.custom)for(const [id,value] of Object.entries(item.values)){
+     const field=fields.get(id);
+     if(!field||field.deleted||field.scope==='program'||value===null)continue;
+     const entity=extraEntity(field,item.row);
+     if(!custom.has(entity))custom.set(entity,Object.create(null));
+     custom.get(entity)[id]=value;
+    }
+    await saveServerPatientImport(workspace,{...prepared,custom,metadata},uploadProgress);
+   }
+   committed=true;
+   const fresh=await loadOrganization(workspace.id,currentUser.id,0,{deferPatients:true});
+   if(state.workspace===workspace){
+    invalidateProjections();
+    state.workspace=fresh;modal.close();goto('patients');
+    toast(serverUndo?'Impor terakhir dibatalkan.':'Impor tersimpan.');
+   }
+  }catch(error){
+   if(state.workspace===workspace){
+    if(committed){clearWorkspace();accountView('workspaces');toast('Perubahan tersimpan. Buka kembali organisasi untuk memuat hasilnya.');}
+    else{if(workspace.uploadPending)render();cloudError(error);}
+   }
+  }finally{working=false;submit.disabled=false;}
+  return;
+ }
+ if(kind==='patient-undo'&&canAdmin()&&!workspace.patientsReady){
+  working=true;
+  try{await loadOrganizationPatients(workspace);invalidateProjections();}
+  catch(error){cloudError(error);return;}
+  finally{working=false;}
   if(state.workspace!==workspace||!f.isConnected)return;
  }
  const metadataOnly=['activity','module','email','record','leadcost','ads','partner-profile-save'].includes(kind)||kind.startsWith('growth-rfm-');
